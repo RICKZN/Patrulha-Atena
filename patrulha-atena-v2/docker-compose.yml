@@ -1,0 +1,19 @@
+version: '3.9'
+services:
+  backend:
+    build: ./geo-ref-api-main
+    container_name: patrulha-atena-api
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=default
+    restart: unless-stopped
+
+  frontend:
+    build: ./patrulha-atena-app-main
+    container_name: patrulha-atena-app
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
