@@ -1,10 +1,10 @@
-package com.ifba.tide;
+package com.ifba.atena;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class TideApplication {
+public class AtenaApplication {
     public static void main(String[] args) {
         SpringApplication.run(TideApplication.class, args);
     }
