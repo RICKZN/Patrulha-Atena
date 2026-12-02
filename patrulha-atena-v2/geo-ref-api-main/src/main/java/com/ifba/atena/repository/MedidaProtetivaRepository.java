@@ -1,6 +1,6 @@
-package com.ifba.tide.repository;
+package com.ifba.atena.repository;
 
-import com.ifba.tide.model.MedidaProtetiva;
+import com.ifba.atena.model.MedidaProtetiva;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
