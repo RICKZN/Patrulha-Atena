@@ -1,4 +1,4 @@
-package com.ifba.tide.config;
+package com.ifba.atena.config;
 
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
