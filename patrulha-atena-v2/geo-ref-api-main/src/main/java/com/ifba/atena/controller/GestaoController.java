@@ -1,8 +1,8 @@
-package com.ifba.tide.controller;
+package com.ifba.atena.controller;
 
-import com.ifba.tide.model.*;
-import com.ifba.tide.repository.*;
-import com.ifba.tide.service.AuditoriaService;
+import com.ifba.atena.model.*;
+import com.ifba.atena.repository.*;
+import com.ifba.atena.service.AuditoriaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
