@@ -1,6 +1,6 @@
-package com.ifba.tide.repository;
+package com.ifba.atena.repository;
 
-import com.ifba.tide.model.Viatura;
+import com.ifba.atena.model.Viatura;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
