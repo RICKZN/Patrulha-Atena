@@ -1,7 +1,7 @@
-package com.ifba.tide.config;
+package com.ifba.atena.config;
 
-import com.ifba.tide.model.*;
-import com.ifba.tide.repository.*;
+import com.ifba.atena.model.*;
+import com.ifba.atena.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
