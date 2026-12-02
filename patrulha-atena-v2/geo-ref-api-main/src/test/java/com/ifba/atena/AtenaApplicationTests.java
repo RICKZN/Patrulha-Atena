@@ -1,10 +1,10 @@
-package com.ifba.tide;
+package com.ifba.atena;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class TideApplicationTests {
+class AtenaApplicationTests {
     @Test
     void contextLoads() {
     }
