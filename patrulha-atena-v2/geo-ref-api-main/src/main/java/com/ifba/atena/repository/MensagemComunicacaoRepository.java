@@ -1,6 +1,6 @@
-package com.ifba.tide.repository;
+package com.ifba.atena.repository;
 
-import com.ifba.tide.model.MensagemComunicacao;
+import com.ifba.atena.model.MensagemComunicacao;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
