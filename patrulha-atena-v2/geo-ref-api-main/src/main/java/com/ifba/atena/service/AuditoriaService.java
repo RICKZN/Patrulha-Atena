@@ -1,7 +1,7 @@
-package com.ifba.tide.service;
+package com.ifba.atena.service;
 
-import com.ifba.tide.model.LogAtividade;
-import com.ifba.tide.repository.LogAtividadeRepository;
+import com.ifba.atena.model.LogAtividade;
+import com.ifba.atena.repository.LogAtividadeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
