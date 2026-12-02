@@ -1,6 +1,6 @@
-package com.ifba.tide.repository;
+package com.ifba.atena.repository;
 
-import com.ifba.tide.model.Ocorrencia;
+import com.ifba.atena.model.Ocorrencia;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
