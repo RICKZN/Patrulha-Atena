@@ -1,8 +1,8 @@
-package com.ifba.tide.service;
+package com.ifba.atena.service;
 
-import com.ifba.tide.dto.OcorrenciaDTO;
-import com.ifba.tide.model.*;
-import com.ifba.tide.repository.*;
+import com.ifba.atena.dto.OcorrenciaDTO;
+import com.ifba.atena.model.*;
+import com.ifba.atena.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
