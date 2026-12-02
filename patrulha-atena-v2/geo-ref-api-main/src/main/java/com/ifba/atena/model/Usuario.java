@@ -1,6 +1,7 @@
 package com.ifba.atena.model;
 
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "usuarios")
@@ -22,6 +23,7 @@ public class Usuario {
     private String endereco;
     private Double ultimaLatitude;
     private Double ultimaLongitude;
+    private LocalDateTime ultimoAcesso;
 
     @Enumerated(EnumType.STRING)
     private Perfil perfil;
@@ -52,6 +54,9 @@ public class Usuario {
 
     public Double getUltimaLongitude() { return ultimaLongitude; }
     public void setUltimaLongitude(Double ultimaLongitude) { this.ultimaLongitude = ultimaLongitude; }
+
+    public LocalDateTime getUltimoAcesso() { return ultimoAcesso; }
+    public void setUltimoAcesso(LocalDateTime ultimoAcesso) { this.ultimoAcesso = ultimoAcesso; }
 
     public Perfil getPerfil() { return perfil; }
     public void setPerfil(Perfil perfil) { this.perfil = perfil; }
