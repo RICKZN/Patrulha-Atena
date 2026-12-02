@@ -1,4 +1,4 @@
-package com.ifba.tide.model;
+package com.ifba.atena.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
