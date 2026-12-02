@@ -1,4 +1,4 @@
-package com.ifba.tide.dto;
+package com.ifba.atena.dto;
 
 import lombok.Data;
 
