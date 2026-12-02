@@ -1,4 +1,4 @@
-package com.ifba.tide.model;
+package com.ifba.atena.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
