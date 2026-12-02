@@ -7,7 +7,7 @@ import jakarta.persistence.*;
 public class Usuario {
 
     public enum Perfil {
-        POLICIAL, MULHER, ADMIN
+        AGENTE, VITIMA, ADMIN
     }
 
     @Id
@@ -20,6 +20,8 @@ public class Usuario {
     private String cpf;
     private String telefone;
     private String endereco;
+    private Double ultimaLatitude;
+    private Double ultimaLongitude;
 
     @Enumerated(EnumType.STRING)
     private Perfil perfil;
@@ -44,6 +46,12 @@ public class Usuario {
 
     public String getEndereco() { return endereco; }
     public void setEndereco(String endereco) { this.endereco = endereco; }
+
+    public Double getUltimaLatitude() { return ultimaLatitude; }
+    public void setUltimaLatitude(Double ultimaLatitude) { this.ultimaLatitude = ultimaLatitude; }
+
+    public Double getUltimaLongitude() { return ultimaLongitude; }
+    public void setUltimaLongitude(Double ultimaLongitude) { this.ultimaLongitude = ultimaLongitude; }
 
     public Perfil getPerfil() { return perfil; }
     public void setPerfil(Perfil perfil) { this.perfil = perfil; }
