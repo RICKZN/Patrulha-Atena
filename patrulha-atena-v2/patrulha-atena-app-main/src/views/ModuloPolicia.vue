@@ -33,7 +33,7 @@
       }"
     >
       <div class="sidebar-top">
-        <div v-if="!sidebarMinimizada" class="brand-text">
+        <div v-if="!sidebarMinimizada || menuMobileAberto" class="brand-text">
           <h2>Patrulha Atena</h2>
           <p class="role">Módulo Polícia Militar</p>
         </div>
@@ -58,13 +58,13 @@
           @click="selecionarAba(item.id)"
         >
           <span class="nav-icon">{{ item.icon }}</span>
-          <span v-if="!sidebarMinimizada" class="nav-label">{{ item.label }}</span>
+          <span v-if="!sidebarMinimizada || menuMobileAberto" class="nav-label">{{ item.label }}</span>
         </button>
       </nav>
 
       <button type="button" class="btn-sair" @click="sair" title="Encerrar Sessão">
         <span class="nav-icon">🚪</span>
-        <span v-if="!sidebarMinimizada">Encerrar Sessão</span>
+        <span v-if="!sidebarMinimizada || menuMobileAberto">Encerrar Sessão</span>
       </button>
     </aside>
 
@@ -101,7 +101,7 @@
 
       <!-- ABA 1: MAPA E OCORRÊNCIAS -->
       <div v-if="aba === 'mapa'">
-        <MapaOcorrencias :viaturas="viaturas" :ocorrencias="ocorrencias" />
+        <MapaOcorrencias :viaturas="viaturas" :ocorrencias="ocorrencias" :vitimas="vitimas" />
 
         <div class="card">
           <h3>Notificações Internas Recentes</h3>
@@ -267,8 +267,10 @@
           <input v-model="novaVitima.nome" placeholder="Nome Completo" required />
           <input v-model="novaVitima.email" type="email" inputmode="email" placeholder="E-mail" required />
           <input v-model="novaVitima.telefone" type="tel" inputmode="tel" placeholder="Telefone" required />
-          <input v-model="novaVitima.endereco" placeholder="Endereço (Brumado/BA)" required />
-          <button type="submit" class="btn-primary">Cadastrar Assistida</button>
+          <input v-model="novaVitima.endereco" placeholder="Endereço / Bairro (Brumado/BA)" required />
+          <button type="submit" class="btn-primary" :disabled="salvandoVitima">
+            {{ salvandoVitima ? 'Localizando e Salvando...' : 'Cadastrar Assistida' }}
+          </button>
         </form>
 
         <div class="table-wrap">
@@ -366,6 +368,7 @@ const aba = ref('mapa');
 // Inicia minimizada por padrão
 const sidebarMinimizada = ref(true);
 const menuMobileAberto = ref(false);
+const salvandoVitima = ref(false);
 
 const menuItens = [
   { id: 'mapa', icon: '🗺️', label: 'Mapa e Ocorrências' },
@@ -404,7 +407,15 @@ const textoMensagem = ref('');
 
 const novaMedida = ref({ numeroProcesso: '', nomeAgressor: '', cpfAgressor: '', raioRestricaoMetros: 500, vitimaId: '' });
 const novaViatura = ref({ prefixo: '', placa: '', policiaisResponsaveis: '', areaCobertura: '', latitudeAtual: -14.2045, longitudeAtual: -41.6645, emRonda: true });
-const novaVitima = ref({ nome: '', email: '', telefone: '', endereco: '', perfil: 'VITIMA' });
+const novaVitima = ref({
+  nome: '',
+  email: '',
+  telefone: '',
+  endereco: '',
+  latitude: -14.2055,
+  longitude: -41.6670,
+  perfil: 'VITIMA'
+});
 
 const naoLidas = computed(() => notificacoes.value.filter(n => !n.lida).length);
 
@@ -455,9 +466,34 @@ const salvarViatura = async () => {
 };
 
 const salvarVitima = async () => {
-  await api.post('/usuarios', novaVitima.value);
-  novaVitima.value = { nome: '', email: '', telefone: '', endereco: '', perfil: 'VITIMA' };
-  await carregarDados();
+  salvandoVitima.value = true;
+  try {
+    const query = encodeURIComponent(`${novaVitima.value.endereco}, Brumado, Bahia, Brasil`);
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=1`);
+    const geo = await res.json();
+    if (geo.length > 0) {
+      novaVitima.value.latitude = parseFloat(geo[0].lat);
+      novaVitima.value.longitude = parseFloat(geo[0].lon);
+    }
+  } catch {
+    // Mantém coordenadas centrais de Brumado se o serviço de geocodificação falhar
+  }
+
+  try {
+    await api.post('/usuarios', novaVitima.value);
+    novaVitima.value = {
+      nome: '',
+      email: '',
+      telefone: '',
+      endereco: '',
+      latitude: -14.2055,
+      longitude: -41.6670,
+      perfil: 'VITIMA'
+    };
+    await carregarDados();
+  } finally {
+    salvandoVitima.value = false;
+  }
 };
 
 const carregarMensagens = async () => {
@@ -762,6 +798,11 @@ td {
   font-weight: 600;
 }
 
+.btn-primary:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
 .btn-sm {
   background: #0284c7;
   color: #fff;
@@ -904,12 +945,6 @@ td {
 
   .sidebar.aberta-mobile {
     transform: translateX(0);
-  }
-
-  /* Quando abre a gaveta no celular, mostra sempre os rótulos */
-  .sidebar.aberta-mobile .nav-label,
-  .sidebar.aberta-mobile .brand-text {
-    display: block;
   }
 
   .content {
