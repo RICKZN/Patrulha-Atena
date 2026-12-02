@@ -1,17 +1,71 @@
 <template>
   <div class="layout">
-    <aside class="sidebar">
-      <h2>Patrulha Atena</h2>
-      <p class="role">Modulo Policia Militar</p>
+    <!-- Barra superior exclusiva para celular -->
+    <header class="mobile-bar">
+      <button
+        type="button"
+        class="btn-menu-mobile"
+        @click="menuMobileAberto = !menuMobileAberto"
+        aria-label="Abrir menu"
+      >
+        {{ menuMobileAberto ? '✕' : '☰' }}
+      </button>
+      <div class="mobile-brand">
+        <strong>Patrulha Atena</strong>
+        <span>Ronda Maria da Penha</span>
+      </div>
+      <span v-if="naoLidas > 0" class="mobile-badge">{{ naoLidas }}</span>
+    </header>
+
+    <!-- Fundo escuro ao abrir menu no celular -->
+    <div
+      v-if="menuMobileAberto"
+      class="backdrop"
+      @click="menuMobileAberto = false"
+    ></div>
+
+    <!-- Sidebar (minimizável e iniciando minimizada por padrão) -->
+    <aside
+      class="sidebar"
+      :class="{
+        minimizada: sidebarMinimizada,
+        'aberta-mobile': menuMobileAberto
+      }"
+    >
+      <div class="sidebar-top">
+        <div v-if="!sidebarMinimizada" class="brand-text">
+          <h2>Patrulha Atena</h2>
+          <p class="role">Módulo Polícia Militar</p>
+        </div>
+
+        <button
+          type="button"
+          class="btn-toggle-sidebar"
+          @click="alternarSidebar"
+          :title="sidebarMinimizada ? 'Expandir menu' : 'Minimizar menu'"
+        >
+          {{ sidebarMinimizada ? '»' : '«' }}
+        </button>
+      </div>
+
       <nav>
-        <button :class="{ active: aba === 'mapa' }" @click="aba = 'mapa'">Mapa e Ocorrencias</button>
-        <button :class="{ active: aba === 'medidas' }" @click="aba = 'medidas'">Medidas Protetivas</button>
-        <button :class="{ active: aba === 'viaturas' }" @click="aba = 'viaturas'">Viaturas e Rondas</button>
-        <button :class="{ active: aba === 'clientes' }" @click="aba = 'clientes'">Mulheres Assistidas</button>
-        <button :class="{ active: aba === 'chat' }" @click="aba = 'chat'">Canal de Comunicacao</button>
-        <button :class="{ active: aba === 'relatorios' }" @click="aba = 'relatorios'">Relatorios e Logs</button>
+        <button
+          v-for="item in menuItens"
+          :key="item.id"
+          type="button"
+          :class="{ active: aba === item.id }"
+          :title="item.label"
+          @click="selecionarAba(item.id)"
+        >
+          <span class="nav-icon">{{ item.icon }}</span>
+          <span v-if="!sidebarMinimizada" class="nav-label">{{ item.label }}</span>
+        </button>
       </nav>
-      <button class="btn-sair" @click="sair">Encerrar Sessao</button>
+
+      <button type="button" class="btn-sair" @click="sair" title="Encerrar Sessão">
+        <span class="nav-icon">🚪</span>
+        <span v-if="!sidebarMinimizada">Encerrar Sessão</span>
+      </button>
     </aside>
 
     <main class="content">
@@ -27,53 +81,94 @@
 
       <!-- Cards de Resumo -->
       <div v-if="relatorio" class="kpis">
-        <div class="kpi"><span>Ocorrencias</span><strong>{{ relatorio.totalOcorrencias }}</strong></div>
-        <div class="kpi critico"><span>Com Medida Ativa</span><strong>{{ relatorio.ocorrenciasComMedidaAtiva }}</strong></div>
-        <div class="kpi"><span>Viaturas em Ronda</span><strong>{{ relatorio.viaturasEmRonda }}</strong></div>
-        <div class="kpi"><span>Medidas Vigentes</span><strong>{{ relatorio.medidasProtetivasAtivas }}</strong></div>
+        <div class="kpi">
+          <span>Ocorrências</span>
+          <strong>{{ relatorio.totalOcorrencias }}</strong>
+        </div>
+        <div class="kpi critico">
+          <span>Com Medida Ativa</span>
+          <strong>{{ relatorio.ocorrenciasComMedidaAtiva }}</strong>
+        </div>
+        <div class="kpi">
+          <span>Viaturas em Ronda</span>
+          <strong>{{ relatorio.viaturasEmRonda }}</strong>
+        </div>
+        <div class="kpi">
+          <span>Medidas Vigentes</span>
+          <strong>{{ relatorio.medidasProtetivasAtivas }}</strong>
+        </div>
       </div>
 
-      <!-- ABA 1: MAPA E OCORRENCIAS -->
+      <!-- ABA 1: MAPA E OCORRÊNCIAS -->
       <div v-if="aba === 'mapa'">
         <MapaOcorrencias :viaturas="viaturas" :ocorrencias="ocorrencias" />
 
         <div class="card">
-          <h3>Notificacoes Internas Recentes</h3>
-          <div v-for="n in notificacoes" :key="n.id" class="notif-item" :class="{ alerta: n.tipo === 'ALERTA_MEDIDA' }">
+          <h3>Notificações Internas Recentes</h3>
+          <div
+            v-for="n in notificacoes"
+            :key="n.id"
+            class="notif-item"
+            :class="{ alerta: n.tipo === 'ALERTA_MEDIDA' }"
+          >
             <div>
               <strong>{{ n.titulo }}</strong>
               <p>{{ n.mensagem }}</p>
             </div>
-            <button v-if="!n.lida" @click="marcarLida(n.id)">Marcar lida</button>
+            <button v-if="!n.lida" class="btn-sm" @click="marcarLida(n.id)">Marcar lida</button>
           </div>
         </div>
 
         <div class="card">
-          <h3>Central de Ocorrencias</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th><th>Assistida</th><th>Bairro</th><th>Descricao</th><th>Medida Protetiva</th><th>Status</th><th>Acao</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="o in ocorrencias" :key="o.id" :class="{ 'tr-critico': o.possuiMedidaProtetivaAtiva }">
-                <td>#{{ o.id }}</td>
-                <td>{{ o.vitima?.nome || 'N/A' }}</td>
-                <td>{{ o.bairro }}</td>
-                <td>{{ o.descricao }}</td>
-                <td>
-                  <span v-if="o.possuiMedidaProtetivaAtiva" class="badge-danger">SIM — URGENTE</span>
-                  <span v-else class="badge-ok">Nao consta</span>
-                </td>
-                <td>{{ o.status }}</td>
-                <td>
-                  <button v-if="o.status === 'ABERTA'" class="btn-sm" @click="mudarStatus(o.id, 'EM_ATENDIMENTO')">Despachar</button>
-                  <button v-if="o.status === 'EM_ATENDIMENTO'" class="btn-sm verde" @click="mudarStatus(o.id, 'CONCLUIDA')">Concluir</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <h3>Central de Ocorrências</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Assistida</th>
+                  <th>Bairro</th>
+                  <th>Descrição</th>
+                  <th>Medida Protetiva</th>
+                  <th>Status</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="o in ocorrencias"
+                  :key="o.id"
+                  :class="{ 'tr-critico': o.possuiMedidaProtetivaAtiva }"
+                >
+                  <td>#{{ o.id }}</td>
+                  <td>{{ o.vitima?.nome || 'N/A' }}</td>
+                  <td>{{ o.bairro }}</td>
+                  <td>{{ o.descricao }}</td>
+                  <td>
+                    <span v-if="o.possuiMedidaProtetivaAtiva" class="badge-danger">SIM — URGENTE</span>
+                    <span v-else class="badge-ok">Não consta</span>
+                  </td>
+                  <td>{{ o.status }}</td>
+                  <td>
+                    <button
+                      v-if="o.status === 'ABERTA'"
+                      class="btn-sm"
+                      @click="mudarStatus(o.id, 'EM_ATENDIMENTO')"
+                    >
+                      Despachar
+                    </button>
+                    <button
+                      v-if="o.status === 'EM_ATENDIMENTO'"
+                      class="btn-sm verde"
+                      @click="mudarStatus(o.id, 'CONCLUIDA')"
+                    >
+                      Concluir
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -81,58 +176,88 @@
       <div v-if="aba === 'medidas'" class="card">
         <h3>Gerenciamento de Medidas Protetivas</h3>
         <form class="form-grid" @submit.prevent="salvarMedida">
-          <input v-model="novaMedida.numeroProcesso" placeholder="Numero do Processo" required />
+          <input v-model="novaMedida.numeroProcesso" placeholder="Número do Processo" required />
           <input v-model="novaMedida.nomeAgressor" placeholder="Nome do Agressor" required />
           <input v-model="novaMedida.cpfAgressor" placeholder="CPF do Agressor" />
-          <input v-model.number="novaMedida.raioRestricaoMetros" type="number" placeholder="Raio (metros)" required />
+          <input
+            v-model.number="novaMedida.raioRestricaoMetros"
+            type="number"
+            inputmode="numeric"
+            placeholder="Raio (metros)"
+            required
+          />
           <select v-model="novaMedida.vitimaId" required>
-            <option disabled value="">Selecione a Vitima</option>
+            <option disabled value="">Selecione a Vítima</option>
             <option v-for="v in vitimas" :key="v.id" :value="v.id">{{ v.nome }}</option>
           </select>
           <button type="submit" class="btn-primary">Cadastrar Medida</button>
         </form>
 
-        <table>
-          <thead><tr><th>Processo</th><th>Vitima</th><th>Agressor</th><th>Raio</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr v-for="m in medidas" :key="m.id">
-              <td>{{ m.numeroProcesso }}</td>
-              <td>{{ m.vitima?.nome }}</td>
-              <td>{{ m.nomeAgressor }}</td>
-              <td>{{ m.raioRestricaoMetros }}m</td>
-              <td>{{ m.ativa ? 'VIGENTE' : 'ENCERRADA' }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Processo</th>
+                <th>Vítima</th>
+                <th>Agressor</th>
+                <th>Raio</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="m in medidas" :key="m.id">
+                <td>{{ m.numeroProcesso }}</td>
+                <td>{{ m.vitima?.nome }}</td>
+                <td>{{ m.nomeAgressor }}</td>
+                <td>{{ m.raioRestricaoMetros }}m</td>
+                <td>{{ m.ativa ? 'VIGENTE' : 'ENCERRADA' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      <!-- ABA 3: VIATURAS E FILTRO POR LOCALIZACAO -->
+      <!-- ABA 3: VIATURAS E FILTRO POR LOCALIZAÇÃO -->
       <div v-if="aba === 'viaturas'" class="card">
         <h3>Viaturas e Corpos Policiais</h3>
         <div class="filtro-bar">
-          <input v-model="filtroArea" placeholder="Filtrar patrulhamento por bairro / area de cobertura..." @input="buscarViaturas" />
+          <input
+            v-model="filtroArea"
+            placeholder="Filtrar patrulhamento por bairro / área..."
+            @input="buscarViaturas"
+          />
         </div>
 
         <form class="form-grid" @submit.prevent="salvarViatura">
           <input v-model="novaViatura.prefixo" placeholder="Prefixo (ex: RMP-03)" required />
           <input v-model="novaViatura.placa" placeholder="Placa" required />
-          <input v-model="novaViatura.policiaisResponsaveis" placeholder="Policiais Responsaveis" required />
-          <input v-model="novaViatura.areaCobertura" placeholder="Area de Cobertura (Brumado)" required />
+          <input v-model="novaViatura.policiaisResponsaveis" placeholder="Policiais Responsáveis" required />
+          <input v-model="novaViatura.areaCobertura" placeholder="Área de Cobertura (Brumado)" required />
           <button type="submit" class="btn-primary">Registrar Viatura</button>
         </form>
 
-        <table>
-          <thead><tr><th>Prefixo</th><th>Placa</th><th>Policiais</th><th>Area de Cobertura</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr v-for="v in viaturas" :key="v.id">
-              <td><strong>{{ v.prefixo }}</strong></td>
-              <td>{{ v.placa }}</td>
-              <td>{{ v.policiaisResponsaveis }}</td>
-              <td>{{ v.areaCobertura }}</td>
-              <td>{{ v.emRonda ? 'EM RONDA' : 'INATIVA' }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Prefixo</th>
+                <th>Placa</th>
+                <th>Policiais</th>
+                <th>Área de Cobertura</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="v in viaturas" :key="v.id">
+                <td><strong>{{ v.prefixo }}</strong></td>
+                <td>{{ v.placa }}</td>
+                <td>{{ v.policiaisResponsaveis }}</td>
+                <td>{{ v.areaCobertura }}</td>
+                <td>{{ v.emRonda ? 'EM RONDA' : 'INATIVA' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <!-- ABA 4: CADASTRO DE MULHERES ASSISTIDAS -->
@@ -140,62 +265,88 @@
         <h3>Cadastro de Mulheres Assistidas</h3>
         <form class="form-grid" @submit.prevent="salvarVitima">
           <input v-model="novaVitima.nome" placeholder="Nome Completo" required />
-          <input v-model="novaVitima.email" type="email" placeholder="E-mail" required />
-          <input v-model="novaVitima.telefone" placeholder="Telefone" required />
-          <input v-model="novaVitima.endereco" placeholder="Endereco (Brumado/BA)" required />
+          <input v-model="novaVitima.email" type="email" inputmode="email" placeholder="E-mail" required />
+          <input v-model="novaVitima.telefone" type="tel" inputmode="tel" placeholder="Telefone" required />
+          <input v-model="novaVitima.endereco" placeholder="Endereço (Brumado/BA)" required />
           <button type="submit" class="btn-primary">Cadastrar Assistida</button>
         </form>
 
-        <table>
-          <thead><tr><th>Nome</th><th>E-mail</th><th>Telefone</th><th>Endereco</th></tr></thead>
-          <tbody>
-            <tr v-for="v in vitimas" :key="v.id">
-              <td>{{ v.nome }}</td><td>{{ v.email }}</td><td>{{ v.telefone }}</td><td>{{ v.endereco }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>E-mail</th>
+                <th>Telefone</th>
+                <th>Endereço</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="v in vitimas" :key="v.id">
+                <td>{{ v.nome }}</td>
+                <td>{{ v.email }}</td>
+                <td>{{ v.telefone }}</td>
+                <td>{{ v.endereco }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      <!-- ABA 5: CANAL DE COMUNICACAO -->
+      <!-- ABA 5: CANAL DE COMUNICAÇÃO -->
       <div v-if="aba === 'chat'" class="card">
-        <h3>Canal de Comunicacao com Assistidas</h3>
-        <select v-model="vitimaChatId" @change="carregarMensagens" style="margin-bottom: 12px; padding: 8px;">
+        <h3>Canal de Comunicação com Assistidas</h3>
+        <select v-model="vitimaChatId" class="select-chat" @change="carregarMensagens">
           <option disabled value="">Selecione a Assistida</option>
           <option v-for="v in vitimas" :key="v.id" :value="v.id">{{ v.nome }}</option>
         </select>
 
         <div class="chat-box" v-if="vitimaChatId">
-          <div v-for="m in mensagens" :key="m.id" class="msg" :class="{ minha: m.remetente?.perfil === 'AGENTE' }">
+          <div
+            v-for="m in mensagens"
+            :key="m.id"
+            class="msg"
+            :class="{ minha: m.remetente?.perfil === 'AGENTE' }"
+          >
             <strong>{{ m.remetente?.nome }}:</strong> {{ m.conteudo }}
           </div>
           <form class="chat-form" @submit.prevent="enviarMensagem">
-            <input v-model="textoMensagem" placeholder="Digite uma orientacao ou resposta..." required />
+            <input v-model="textoMensagem" placeholder="Digite uma orientação ou resposta..." required />
             <button type="submit" class="btn-primary">Enviar</button>
           </form>
         </div>
       </div>
 
-      <!-- ABA 6: RELATORIOS AUTOMATIZADOS E AUDITORIA LGPD -->
+      <!-- ABA 6: RELATÓRIOS AUTOMATIZADOS E AUDITORIA LGPD -->
       <div v-if="aba === 'relatorios'">
         <div class="card">
-          <h3>Gerador Automatizado de Relatorios</h3>
-          <p>Exporte todos os registros consolidados de ocorrencias, riscos e medidas protetivas em CSV.</p>
-          <button class="btn-primary" @click="baixarCsv">Baixar Relatorio CSV</button>
+          <h3>Gerador Automatizado de Relatórios</h3>
+          <p>Exporte todos os registros consolidados de ocorrências, riscos e medidas protetivas em CSV.</p>
+          <button class="btn-primary" @click="baixarCsv">Baixar Relatório CSV</button>
         </div>
 
         <div class="card">
           <h3>Registro de Atividades / Auditoria (LGPD)</h3>
-          <table>
-            <thead><tr><th>Data/Hora</th><th>Usuario</th><th>Acao</th><th>Detalhes</th></tr></thead>
-            <tbody>
-              <tr v-for="l in logs" :key="l.id">
-                <td>{{ new Date(l.dataHora).toLocaleString('pt-BR') }}</td>
-                <td>{{ l.usuarioEmail }}</td>
-                <td><strong>{{ l.acao }}</strong></td>
-                <td>{{ l.detalhes }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data/Hora</th>
+                  <th>Usuário</th>
+                  <th>Ação</th>
+                  <th>Detalhes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="l in logs" :key="l.id">
+                  <td>{{ new Date(l.dataHora).toLocaleString('pt-BR') }}</td>
+                  <td>{{ l.usuarioEmail }}</td>
+                  <td><strong>{{ l.acao }}</strong></td>
+                  <td>{{ l.detalhes }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </main>
@@ -211,6 +362,32 @@ import MapaOcorrencias from '../componentes/MapaOcorrencias.vue';
 const router = useRouter();
 const usuario = ref(JSON.parse(localStorage.getItem('usuario') || 'null'));
 const aba = ref('mapa');
+
+// Inicia minimizada por padrão
+const sidebarMinimizada = ref(true);
+const menuMobileAberto = ref(false);
+
+const menuItens = [
+  { id: 'mapa', icon: '🗺️', label: 'Mapa e Ocorrências' },
+  { id: 'medidas', icon: '⚖️', label: 'Medidas Protetivas' },
+  { id: 'viaturas', icon: '🚓', label: 'Viaturas e Rondas' },
+  { id: 'clientes', icon: '🛡️', label: 'Mulheres Assistidas' },
+  { id: 'chat', icon: '💬', label: 'Canal de Comunicação' },
+  { id: 'relatorios', icon: '📊', label: 'Relatórios e Logs' }
+];
+
+const alternarSidebar = () => {
+  if (window.innerWidth <= 768) {
+    menuMobileAberto.value = false;
+    return;
+  }
+  sidebarMinimizada.value = !sidebarMinimizada.value;
+};
+
+const selecionarAba = (id) => {
+  aba.value = id;
+  menuMobileAberto.value = false;
+};
 
 const ocorrencias = ref([]);
 const viaturas = ref([]);
@@ -313,41 +490,458 @@ onMounted(carregarDados);
 </script>
 
 <style scoped>
-.layout { display: flex; min-height: 100vh; }
-.sidebar { width: 240px; background: #1e1b4b; color: #fff; padding: 20px; display: flex; flex-direction: column; }
-.sidebar h2 { margin: 0; font-size: 20px; }
-.role { font-size: 12px; color: #a5b4fc; margin-bottom: 24px; }
-.sidebar nav { display: flex; flex-direction: column; gap: 8px; flex: 1; }
-.sidebar nav button { background: transparent; color: #e2e8f0; border: none; padding: 10px 12px; text-align: left; border-radius: 6px; cursor: pointer; font-size: 14px; }
-.sidebar nav button.active, .sidebar nav button:hover { background: #4338ca; color: #fff; }
-.btn-sair { background: #dc2626; color: #fff; border: none; padding: 10px; border-radius: 6px; cursor: pointer; font-weight: bold; }
-.content { flex: 1; padding: 24px; overflow-y: auto; }
-.header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-.header h1 { margin: 0; font-size: 22px; }
-.notificacoes-badge { background: #dc2626; color: #fff; padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px; }
-.kpi { background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
-.kpi span { display: block; font-size: 13px; color: #64748b; }
-.kpi strong { font-size: 24px; }
-.kpi.critico strong { color: #dc2626; }
-.card { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); margin-bottom: 20px; }
-.form-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
-.form-grid input, .form-grid select, .filtro-bar input { padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; flex: 1; min-width: 160px; }
-.filtro-bar { margin-bottom: 14px; display: flex; }
-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
-th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-.tr-critico { background: #fef2f2; }
-.badge-danger { background: #dc2626; color: #fff; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
-.badge-ok { color: #64748b; font-size: 12px; }
-.btn-primary { background: #6d28d9; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
-.btn-sm { background: #0284c7; color: #fff; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; }
-.btn-sm.verde { background: #16a34a; }
-.notif-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 6px; background: #f8fafc; margin-bottom: 8px; border-left: 4px solid #64748b; }
-.notif-item.alerta { background: #fef2f2; border-left-color: #dc2626; }
-.notif-item p { margin: 4px 0 0; font-size: 13px; }
-.chat-box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; }
-.msg { padding: 8px 12px; background: #f1f5f9; border-radius: 8px; margin-bottom: 8px; }
-.msg.minha { background: #ede9fe; }
-.chat-form { display: flex; gap: 8px; margin-top: 12px; }
-.chat-form input { flex: 1; padding: 9px; border: 1px solid #cbd5e1; border-radius: 6px; }
+.layout {
+  display: flex;
+  min-height: 100dvh;
+}
+
+.mobile-bar {
+  display: none;
+}
+
+.sidebar {
+  width: 245px;
+  background: #1e1b4b;
+  color: #fff;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.22s ease, transform 0.25s ease;
+  flex-shrink: 0;
+  z-index: 1000;
+}
+
+.sidebar.minimizada {
+  width: 72px;
+  padding: 16px 10px;
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  min-height: 44px;
+}
+
+.sidebar.minimizada .sidebar-top {
+  justify-content: center;
+}
+
+.brand-text h2 {
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.role {
+  font-size: 12px;
+  color: #a5b4fc;
+  margin: 2px 0 0;
+  white-space: nowrap;
+}
+
+.btn-toggle-sidebar {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.btn-toggle-sidebar:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.sidebar nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: transparent;
+  color: #e2e8f0;
+  border: none;
+  padding: 11px 12px;
+  text-align: left;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sidebar.minimizada nav button {
+  justify-content: center;
+  padding: 11px 0;
+}
+
+.sidebar nav button.active,
+.sidebar nav button:hover {
+  background: #4338ca;
+  color: #fff;
+}
+
+.nav-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.btn-sair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #dc2626;
+  color: #fff;
+  border: none;
+  padding: 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.notificacoes-badge {
+  background: #dc2626;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.kpi {
+  background: #fff;
+  padding: 14px;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.kpi span {
+  display: block;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.kpi strong {
+  font-size: 22px;
+}
+
+.kpi.critico strong {
+  color: #dc2626;
+}
+
+.card {
+  background: #fff;
+  padding: 16px;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  margin-bottom: 18px;
+}
+
+.card h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.form-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.form-grid input,
+.form-grid select,
+.filtro-bar input,
+.select-chat {
+  padding: 11px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  flex: 1;
+  min-width: 180px;
+  font-size: 16px;
+}
+
+.select-chat {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.filtro-bar {
+  margin-bottom: 14px;
+  display: flex;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 14px;
+  min-width: 580px;
+}
+
+th,
+td {
+  padding: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.tr-critico {
+  background: #fef2f2;
+}
+
+.badge-danger {
+  background: #dc2626;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.badge-ok {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.btn-primary {
+  background: #6d28d9;
+  color: #fff;
+  border: none;
+  padding: 11px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.btn-sm {
+  background: #0284c7;
+  color: #fff;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn-sm.verde {
+  background: #16a34a;
+}
+
+.notif-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  margin-bottom: 8px;
+  border-left: 4px solid #64748b;
+}
+
+.notif-item.alerta {
+  background: #fef2f2;
+  border-left-color: #dc2626;
+}
+
+.notif-item p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.chat-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.msg {
+  padding: 10px 12px;
+  background: #f1f5f9;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.msg.minha {
+  background: #ede9fe;
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chat-form input {
+  flex: 1;
+  padding: 11px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+@media (max-width: 768px) {
+  .layout {
+    flex-direction: column;
+  }
+
+  .mobile-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    background: #1e1b4b;
+    color: #fff;
+    padding: 10px 14px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+
+  .btn-menu-mobile {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    width: 42px;
+    height: 42px;
+    font-size: 20px;
+    cursor: pointer;
+  }
+
+  .mobile-brand {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+
+  .mobile-brand strong {
+    font-size: 16px;
+  }
+
+  .mobile-brand span {
+    font-size: 11px;
+    color: #a5b4fc;
+  }
+
+  .mobile-badge {
+    background: #dc2626;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    z-index: 999;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 260px !important;
+    padding: 16px 12px !important;
+    transform: translateX(-100%);
+  }
+
+  .sidebar.aberta-mobile {
+    transform: translateX(0);
+  }
+
+  /* Quando abre a gaveta no celular, mostra sempre os rótulos */
+  .sidebar.aberta-mobile .nav-label,
+  .sidebar.aberta-mobile .brand-text {
+    display: block;
+  }
+
+  .content {
+    padding: 14px;
+  }
+
+  .header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header h1 {
+    font-size: 18px;
+  }
+
+  .kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .form-grid {
+    flex-direction: column;
+  }
+
+  .form-grid input,
+  .form-grid select,
+  .form-grid button {
+    width: 100%;
+  }
+
+  .notif-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
 </style>
