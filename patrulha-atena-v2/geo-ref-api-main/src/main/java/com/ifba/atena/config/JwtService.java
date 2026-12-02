@@ -1,6 +1,6 @@
-package com.ifba.tide.config;
+package com.ifba.atena.config;
 
-import com.ifba.tide.model.Usuario;
+import com.ifba.atena.model.Usuario;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
