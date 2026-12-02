@@ -1,6 +1,7 @@
 package com.ifba.atena.model;
 
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "viaturas")
@@ -17,6 +18,7 @@ public class Viatura {
     private Double latitudeAtual;
     private Double longitudeAtual;
     private boolean emRonda;
+    private LocalDateTime ultimaAtualizacao = LocalDateTime.now();
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -42,4 +44,7 @@ public class Viatura {
     public boolean isEmRonda() { return emRonda; }
     public boolean getEmRonda() { return emRonda; }
     public void setEmRonda(boolean emRonda) { this.emRonda = emRonda; }
+
+    public LocalDateTime getUltimaAtualizacao() { return ultimaAtualizacao; }
+    public void setUltimaAtualizacao(LocalDateTime ultimaAtualizacao) { this.ultimaAtualizacao = ultimaAtualizacao; }
 }
