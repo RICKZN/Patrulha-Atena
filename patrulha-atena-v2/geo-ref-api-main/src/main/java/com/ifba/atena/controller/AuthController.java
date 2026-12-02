@@ -1,10 +1,10 @@
-package com.ifba.tide.controller;
+package com.ifba.atena.controller;
 
-import com.ifba.tide.config.JwtService;
-import com.ifba.tide.dto.LoginDTO;
-import com.ifba.tide.model.Usuario;
-import com.ifba.tide.repository.UsuarioRepository;
-import com.ifba.tide.service.AuditoriaService;
+import com.ifba.atena.config.JwtService;
+import com.ifba.atena.dto.LoginDTO;
+import com.ifba.atena.model.Usuario;
+import com.ifba.atena.repository.UsuarioRepository;
+import com.ifba.atena.service.AuditoriaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
