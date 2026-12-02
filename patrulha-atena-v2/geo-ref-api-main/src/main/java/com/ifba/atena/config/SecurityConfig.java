@@ -1,4 +1,4 @@
-package com.ifba.tide.config;
+package com.ifba.atena.config;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
