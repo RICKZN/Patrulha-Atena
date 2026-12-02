@@ -1,8 +1,8 @@
-package com.ifba.tide.controller;
+package com.ifba.atena.controller;
 
-import com.ifba.tide.dto.OcorrenciaDTO;
-import com.ifba.tide.model.Ocorrencia;
-import com.ifba.tide.service.OcorrenciaService;
+import com.ifba.atena.dto.OcorrenciaDTO;
+import com.ifba.atena.model.Ocorrencia;
+import com.ifba.atena.service.OcorrenciaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
