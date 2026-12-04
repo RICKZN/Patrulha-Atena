@@ -1,25 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import LoginView from '../views/Login.vue';
-import PoliciaView from '../views/ModuloPolicia.vue';
-import MulherView from '../views/ModuloMulher.vue';
+import LoginView from '../telas/LoginView.vue';
+import PoliciaView from '../telas/PoliciaView.vue';
+import MulherView from '../telas/MulherView.vue';
 
 const routes = [
   {
     path: '/',
     name: 'Login',
-    component: Login,
+    component: LoginView,
     meta: { guestOnly: true }
   },
   {
     path: '/policia',
     name: 'Policia',
-    component: ModuloPolicia,
+    component: PoliciaView,
     meta: { requiresAuth: true, role: 'AGENTE' }
   },
   {
     path: '/mulher',
     name: 'Mulher',
-    component: ModuloMulher,
+    component: MulherView,
     meta: { requiresAuth: true, role: 'VITIMA' }
   },
   {
@@ -33,26 +33,46 @@ const router = createRouter({
   routes
 });
 
+function obterSessao() {
+  try {
+    const token = localStorage.getItem('token');
+    const rawUser = localStorage.getItem('usuario');
+    if (!token || !rawUser || rawUser === 'undefined') return null;
+
+    const usuario = JSON.parse(rawUser);
+    if (!usuario || typeof usuario !== 'object') return null;
+
+    // Aceita tanto 'perfil' quanto 'role' e remove prefixo 'ROLE_' se existir
+    const perfilBruto = String(usuario.perfil || usuario.role || '').replace('ROLE_', '');
+    return { token, usuario, perfil: perfilBruto };
+  } catch {
+    localStorage.removeItem('token');
+    localStorage.removeItem('usuario');
+    return null;
+  }
+}
+
 router.beforeEach((to, from, next) => {
-  const token = localStorage.getItem('token');
-  const usuario = JSON.parse(localStorage.getItem('usuario') || 'null');
-  const autenticado = Boolean(token && usuario);
+  const sessao = obterSessao();
 
-
-  if (to.meta.requiresAuth && !autenticado) {
-    return next('/');
+  // 1. Não está logado e tentou acessar rota protegida
+  if (to.meta.requiresAuth && !sessao) {
+    return to.path === '/' ? next() : next('/');
   }
 
+  if (sessao) {
+    const rotaPadrao = sessao.perfil === 'AGENTE' ? '/policia' : '/mulher';
 
-  if (to.meta.guestOnly && autenticado) {
-    return next(usuario.perfil === 'AGENTE' ? '/policia' : '/mulher');
+    // 2. Já está logado e acessou o Login ('/')
+    if (to.meta.guestOnly) {
+      return to.path === rotaPadrao ? next() : next(rotaPadrao);
+    }
+
+    // 3. Está logado mas em rota de outro perfil (evita loop verificando to.path)
+    if (to.meta.role && sessao.perfil && sessao.perfil !== to.meta.role) {
+      return to.path === rotaPadrao ? next() : next(rotaPadrao);
+    }
   }
-
-
-  if (to.meta.role && autenticado && usuario.perfil !== to.meta.role) {
-    return next(usuario.perfil === 'AGENTE' ? '/policia' : '/mulher');
-  }
-
 
   return next();
 });
