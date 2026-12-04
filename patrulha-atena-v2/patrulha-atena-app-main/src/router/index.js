@@ -39,23 +39,19 @@ router.beforeEach((to, from, next) => {
   try {
     usuario = JSON.parse(localStorage.getItem('usuario') || 'null');
   } catch {
-    localStorage.removeItem('token');
-    localStorage.removeItem('usuario');
+    localStorage.clear();
   }
 
-  const logado = Boolean(token && usuario);
+  const logado = Boolean(token && usuario && usuario.perfil);
 
-  // Se não está logado e tenta abrir rota protegida -> volta para '/' (Login)
   if (to.meta.requiresAuth && !logado) {
     return next('/');
   }
 
-  // Se já está logado e abre '/' (Login) -> vai direto para o painel dele
   if (to.path === '/' && logado) {
     return next(usuario.perfil === 'AGENTE' ? '/policia' : '/mulher');
   }
 
-  // Ao recarregar (F5) em /policia ou /mulher, mantém na página atual
   return next();
 });
 
