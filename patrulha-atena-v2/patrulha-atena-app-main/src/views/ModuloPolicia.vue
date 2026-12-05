@@ -265,6 +265,15 @@
         <h3>Cadastro de Mulheres Assistidas</h3>
         <form class="form-grid" @submit.prevent="salvarVitima">
           <input v-model="novaVitima.nome" placeholder="Nome Completo" required />
+          <input
+            v-model="novaVitima.cpf"
+            type="text"
+            inputmode="numeric"
+            placeholder="CPF"
+            maxlength="14"
+            @input="formatarCpfVitima"
+            required
+          />
           <input v-model="novaVitima.email" type="email" inputmode="email" placeholder="E-mail" required />
           <input v-model="novaVitima.telefone" type="tel" inputmode="tel" placeholder="Telefone" required />
           <input v-model="novaVitima.endereco" placeholder="Endereço / Bairro (Brumado/BA)" required />
@@ -278,6 +287,7 @@
             <thead>
               <tr>
                 <th>Nome</th>
+                <th>CPF</th>
                 <th>E-mail</th>
                 <th>Telefone</th>
                 <th>Endereço</th>
@@ -286,6 +296,7 @@
             <tbody>
               <tr v-for="v in vitimas" :key="v.id">
                 <td>{{ v.nome }}</td>
+                <td>{{ v.cpf || 'N/A' }}</td>
                 <td>{{ v.email }}</td>
                 <td>{{ v.telefone }}</td>
                 <td>{{ v.endereco }}</td>
@@ -407,8 +418,10 @@ const textoMensagem = ref('');
 
 const novaMedida = ref({ numeroProcesso: '', nomeAgressor: '', cpfAgressor: '', raioRestricaoMetros: 500, vitimaId: '' });
 const novaViatura = ref({ prefixo: '', placa: '', policiaisResponsaveis: '', areaCobertura: '', latitudeAtual: -14.2045, longitudeAtual: -41.6645, emRonda: true });
-const novaVitima = ref({
+
+const criarEstadoInicialVitima = () => ({
   nome: '',
+  cpf: '',
   email: '',
   telefone: '',
   endereco: '',
@@ -416,6 +429,16 @@ const novaVitima = ref({
   longitude: -41.6670,
   perfil: 'VITIMA'
 });
+
+const novaVitima = ref(criarEstadoInicialVitima());
+
+const formatarCpfVitima = () => {
+  const digitos = novaVitima.value.cpf.replace(/\D/g, '').slice(0, 11);
+  novaVitima.value.cpf = digitos
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+};
 
 const naoLidas = computed(() => notificacoes.value.filter(n => !n.lida).length);
 
@@ -481,15 +504,7 @@ const salvarVitima = async () => {
 
   try {
     await api.post('/usuarios', novaVitima.value);
-    novaVitima.value = {
-      nome: '',
-      email: '',
-      telefone: '',
-      endereco: '',
-      latitude: -14.2055,
-      longitude: -41.6670,
-      perfil: 'VITIMA'
-    };
+    novaVitima.value = criarEstadoInicialVitima();
     await carregarDados();
   } finally {
     salvandoVitima.value = false;
