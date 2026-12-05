@@ -202,6 +202,7 @@
                 <th>Agressor</th>
                 <th>Raio</th>
                 <th>Status</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -211,6 +212,16 @@
                 <td>{{ m.nomeAgressor }}</td>
                 <td>{{ m.raioRestricaoMetros }}m</td>
                 <td>{{ m.ativa ? 'VIGENTE' : 'ENCERRADA' }}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="btn-sm perigo"
+                    :disabled="excluindoId === `medida-${m.id}`"
+                    @click="deletarMedida(m)"
+                  >
+                    {{ excluindoId === `medida-${m.id}` ? 'A excluir...' : 'Excluir' }}
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -245,6 +256,7 @@
                 <th>Policiais</th>
                 <th>Área de Cobertura</th>
                 <th>Status</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -254,6 +266,16 @@
                 <td>{{ v.policiaisResponsaveis }}</td>
                 <td>{{ v.areaCobertura }}</td>
                 <td>{{ v.emRonda ? 'EM RONDA' : 'INATIVA' }}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="btn-sm perigo"
+                    :disabled="excluindoId === `viatura-${v.id}`"
+                    @click="deletarViatura(v)"
+                  >
+                    {{ excluindoId === `viatura-${v.id}` ? 'A excluir...' : 'Excluir' }}
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -291,6 +313,7 @@
                 <th>E-mail</th>
                 <th>Telefone</th>
                 <th>Endereço</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -300,6 +323,16 @@
                 <td>{{ v.email }}</td>
                 <td>{{ v.telefone }}</td>
                 <td>{{ v.endereco }}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="btn-sm perigo"
+                    :disabled="excluindoId === `vitima-${v.id}`"
+                    @click="deletarVitima(v)"
+                  >
+                    {{ excluindoId === `vitima-${v.id}` ? 'A excluir...' : 'Excluir' }}
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -380,6 +413,7 @@ const aba = ref('mapa');
 const sidebarMinimizada = ref(true);
 const menuMobileAberto = ref(false);
 const salvandoVitima = ref(false);
+const excluindoId = ref(null);
 
 const menuItens = [
   { id: 'mapa', icon: '🗺️', label: 'Mapa e Ocorrências' },
@@ -436,8 +470,7 @@ const formatarCpfVitima = () => {
   const digitos = novaVitima.value.cpf.replace(/\D/g, '').slice(0, 11);
   novaVitima.value.cpf = digitos
     .replace(/(\d{3})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+    .replace(/(\d{3})(\d)/, '$1.$2') .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 };
 
 const naoLidas = computed(() => notificacoes.value.filter(n => !n.lida).length);
@@ -482,10 +515,40 @@ const salvarMedida = async () => {
   await carregarDados();
 };
 
+const deletarMedida = async (medida) => {
+  if (!window.confirm(`Deseja realmente excluir a medida protetiva do processo "${medida.numeroProcesso}"?`)) {
+    return;
+  }
+  excluindoId.value = `medida-${medida.id}`;
+  try {
+    await api.delete(`/medidas/${medida.id}`);
+    await carregarDados();
+  } catch (err) {
+    alert(err.response?.data?.message || 'Não foi possível excluir a medida protetiva.');
+  } finally {
+    excluindoId.value = null;
+  }
+};
+
 const salvarViatura = async () => {
   await api.post('/viaturas', novaViatura.value);
   novaViatura.value = { prefixo: '', placa: '', policiaisResponsaveis: '', areaCobertura: '', latitudeAtual: -14.2045, longitudeAtual: -41.6645, emRonda: true };
   await carregarDados();
+};
+
+const deletarViatura = async (viatura) => {
+  if (!window.confirm(`Deseja realmente excluir a viatura "${viatura.prefixo}"?`)) {
+    return;
+  }
+  excluindoId.value = `viatura-${viatura.id}`;
+  try {
+    await api.delete(`/viaturas/${viatura.id}`);
+    await carregarDados();
+  } catch (err) {
+    alert(err.response?.data?.message || 'Não foi possível excluir a viatura.');
+  } finally {
+    excluindoId.value = null;
+  }
 };
 
 const salvarVitima = async () => {
@@ -505,493 +568,4 @@ const salvarVitima = async () => {
   try {
     await api.post('/usuarios', novaVitima.value);
     novaVitima.value = criarEstadoInicialVitima();
-    await carregarDados();
-  } finally {
-    salvandoVitima.value = false;
-  }
-};
-
-const carregarMensagens = async () => {
-  if (!vitimaChatId.value) return;
-  const { data } = await api.get(`/mensagens/vitima/${vitimaChatId.value}`);
-  mensagens.value = data;
-};
-
-const enviarMensagem = async () => {
-  await api.post('/mensagens', { vitimaId: vitimaChatId.value, conteudo: textoMensagem.value });
-  textoMensagem.value = '';
-  await carregarMensagens();
-};
-
-const baixarCsv = async () => {
-  const res = await api.get('/relatorios/exportar-csv', { responseType: 'blob' });
-  const url = URL.createObjectURL(res.data);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'relatorio-patrulha-atena.csv';
-  a.click();
-};
-
-const sair = () => {
-  localStorage.clear();
-  router.push('/');
-};
-
-onMounted(carregarDados);
-</script>
-
-<style scoped>
-.layout {
-  display: flex;
-  min-height: 100dvh;
-}
-
-.mobile-bar {
-  display: none;
-}
-
-.sidebar {
-  width: 245px;
-  background: #1e1b4b;
-  color: #fff;
-  padding: 16px 12px;
-  display: flex;
-  flex-direction: column;
-  transition: width 0.22s ease, transform 0.25s ease;
-  flex-shrink: 0;
-  z-index: 1000;
-}
-
-.sidebar.minimizada {
-  width: 72px;
-  padding: 16px 10px;
-}
-
-.sidebar-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
-  min-height: 44px;
-}
-
-.sidebar.minimizada .sidebar-top {
-  justify-content: center;
-}
-
-.brand-text h2 {
-  margin: 0;
-  font-size: 18px;
-  white-space: nowrap;
-}
-
-.role {
-  font-size: 12px;
-  color: #a5b4fc;
-  margin: 2px 0 0;
-  white-space: nowrap;
-}
-
-.btn-toggle-sidebar {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  width: 38px;
-  height: 38px;
-  min-height: 38px;
-  font-size: 16px;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-.btn-toggle-sidebar:hover {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.sidebar nav {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-}
-
-.sidebar nav button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: transparent;
-  color: #e2e8f0;
-  border: none;
-  padding: 11px 12px;
-  text-align: left;
-  border-radius: 10px;
-  cursor: pointer;
-  font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.sidebar.minimizada nav button {
-  justify-content: center;
-  padding: 11px 0;
-}
-
-.sidebar nav button.active,
-.sidebar nav button:hover {
-  background: #4338ca;
-  color: #fff;
-}
-
-.nav-icon {
-  font-size: 18px;
-  flex-shrink: 0;
-}
-
-.btn-sair {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background: #dc2626;
-  color: #fff;
-  border: none;
-  padding: 11px;
-  border-radius: 10px;
-  cursor: pointer;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.content {
-  flex: 1;
-  min-width: 0;
-  padding: 20px;
-  overflow-y: auto;
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.header h1 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.notificacoes-badge {
-  background: #dc2626;
-  color: #fff;
-  padding: 6px 12px;
-  border-radius: 20px;
-  font-size: 13px;
-  font-weight: bold;
-  white-space: nowrap;
-}
-
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.kpi {
-  background: #fff;
-  padding: 14px;
-  border-radius: 12px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-}
-
-.kpi span {
-  display: block;
-  font-size: 12px;
-  color: #64748b;
-}
-
-.kpi strong {
-  font-size: 22px;
-}
-
-.kpi.critico strong {
-  color: #dc2626;
-}
-
-.card {
-  background: #fff;
-  padding: 16px;
-  border-radius: 12px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-  margin-bottom: 18px;
-}
-
-.card h3 {
-  margin: 0 0 12px;
-  font-size: 16px;
-}
-
-.form-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.form-grid input,
-.form-grid select,
-.filtro-bar input,
-.select-chat {
-  padding: 11px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  flex: 1;
-  min-width: 180px;
-  font-size: 16px;
-}
-
-.select-chat {
-  width: 100%;
-  margin-bottom: 12px;
-}
-
-.filtro-bar {
-  margin-bottom: 14px;
-  display: flex;
-}
-
-.table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 8px;
-  font-size: 14px;
-  min-width: 580px;
-}
-
-th,
-td {
-  padding: 10px;
-  border-bottom: 1px solid #e2e8f0;
-  text-align: left;
-}
-
-.tr-critico {
-  background: #fef2f2;
-}
-
-.badge-danger {
-  background: #dc2626;
-  color: #fff;
-  padding: 3px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: bold;
-  white-space: nowrap;
-}
-
-.badge-ok {
-  color: #64748b;
-  font-size: 12px;
-}
-
-.btn-primary {
-  background: #6d28d9;
-  color: #fff;
-  border: none;
-  padding: 11px 16px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.btn-primary:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-.btn-sm {
-  background: #0284c7;
-  color: #fff;
-  border: none;
-  padding: 8px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.btn-sm.verde {
-  background: #16a34a;
-}
-
-.notif-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 8px;
-  background: #f8fafc;
-  margin-bottom: 8px;
-  border-left: 4px solid #64748b;
-}
-
-.notif-item.alerta {
-  background: #fef2f2;
-  border-left-color: #dc2626;
-}
-
-.notif-item p {
-  margin: 4px 0 0;
-  font-size: 13px;
-}
-
-.chat-box {
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 12px;
-}
-
-.msg {
-  padding: 10px 12px;
-  background: #f1f5f9;
-  border-radius: 10px;
-  margin-bottom: 8px;
-  font-size: 14px;
-}
-
-.msg.minha {
-  background: #ede9fe;
-}
-
-.chat-form {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.chat-form input {
-  flex: 1;
-  padding: 11px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 16px;
-}
-
-@media (max-width: 768px) {
-  .layout {
-    flex-direction: column;
-  }
-
-  .mobile-bar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    position: sticky;
-    top: 0;
-    z-index: 900;
-    background: #1e1b4b;
-    color: #fff;
-    padding: 10px 14px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  }
-
-  .btn-menu-mobile {
-    background: rgba(255, 255, 255, 0.14);
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    width: 42px;
-    height: 42px;
-    font-size: 20px;
-    cursor: pointer;
-  }
-
-  .mobile-brand {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-  }
-
-  .mobile-brand strong {
-    font-size: 16px;
-  }
-
-  .mobile-brand span {
-    font-size: 11px;
-    color: #a5b4fc;
-  }
-
-  .mobile-badge {
-    background: #dc2626;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    padding: 4px 10px;
-    border-radius: 999px;
-  }
-
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.55);
-    z-index: 999;
-  }
-
-  .sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 260px !important;
-    padding: 16px 12px !important;
-    transform: translateX(-100%);
-  }
-
-  .sidebar.aberta-mobile {
-    transform: translateX(0);
-  }
-
-  .content {
-    padding: 14px;
-  }
-
-  .header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .header h1 {
-    font-size: 18px;
-  }
-
-  .kpis {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .form-grid {
-    flex-direction: column;
-  }
-
-  .form-grid input,
-  .form-grid select,
-  .form-grid button {
-    width: 100%;
-  }
-
-  .notif-item {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-</style>
+    await carregarDados
