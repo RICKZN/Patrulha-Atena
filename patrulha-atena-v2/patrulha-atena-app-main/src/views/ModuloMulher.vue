@@ -135,6 +135,43 @@ const carregarDados = async () => {
   mensagens.value = rMsg.data;
   rolarChat();
 };
+  import { ref, onMounted, onUnmounted } from 'vue';
+
+const agora = ref(Date.now());
+let timerValidade = null;
+
+onMounted(() => {
+  timerValidade = setInterval(() => {
+    agora.value = Date.now();
+  }, 1000);
+});
+
+onUnmounted(() => {
+  if (timerValidade) clearInterval(timerValidade);
+});
+
+const calcularTempoRestante = (dataValidade) => {
+  if (!dataValidade) return { texto: 'Sem validade definida', expirada: false };
+
+  // Considera válida até 23:59:59 da data informada
+  const limite = new Date(`${dataValidade}T23:59:59`).getTime();
+  const diff = limite - agora.value;
+
+  if (diff <= 0) {
+    return { texto: 'EXPIRADA', expirada: true };
+  }
+
+  const dias = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const horas = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const minutos = Math.floor((diff / 1000 / 60) % 60);
+  const segundos = Math.floor((diff / 1000) % 60);
+
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    texto: `${dias}d ${pad(horas)}h ${pad(minutos)}m ${pad(segundos)}s`,
+    expirada: false
+  };
+};
 
 const acionarEmergencia = () => {
   if (enviandoSos.value) return;
