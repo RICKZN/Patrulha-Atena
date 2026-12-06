@@ -119,7 +119,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue';
+import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../services/api';
 import L from 'leaflet';
@@ -252,7 +252,6 @@ const carregarDados = async () => {
   mensagens.value = rMsg.data;
   rolarChat();
 };
-  import { ref, onMounted, onUnmounted } from 'vue';
 
 const agora = ref(Date.now());
 let timerValidade = null;
