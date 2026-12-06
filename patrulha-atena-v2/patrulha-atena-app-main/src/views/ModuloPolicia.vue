@@ -565,7 +565,64 @@ const salvarVitima = async () => {
     // Mantém coordenadas centrais de Brumado se o serviço de geocodificação falhar
   }
 
-  try {
+ try {
     await api.post('/usuarios', novaVitima.value);
     novaVitima.value = criarEstadoInicialVitima();
-    await carregarDados
+    await carregarDados();
+  } catch (err) {
+    alert(err.response?.data?.message || 'Erro ao cadastrar assistida.');
+  } finally {
+    salvandoVitima.value = false;
+  }
+};
+
+const deletarVitima = async (vitima) => {
+  if (!window.confirm(`Deseja realmente excluir "${vitima.nome}"?`)) return;
+  excluindoId.value = `vitima-${vitima.id}`;
+  try {
+    await api.delete(`/usuarios/${vitima.id}`);
+    await carregarDados();
+  } catch (err) {
+    alert(err.response?.data?.message || 'Não foi possível excluir.');
+  } finally {
+    excluindoId.value = null;
+  }
+};
+
+const carregarMensagens = async () => {
+  if (!vitimaChatId.value) return;
+  const { data } = await api.get(`/comunicacao/${vitimaChatId.value}`);
+  mensagens.value = data;
+};
+
+const enviarMensagem = async () => {
+  if (!textoMensagem.value.trim()) return;
+  await api.post('/comunicacao', {
+    destinatarioId: vitimaChatId.value,
+    conteudo: textoMensagem.value
+  });
+  textoMensagem.value = '';
+  await carregarMensagens();
+};
+
+const baixarCsv = async () => {
+  const response = await api.get('/relatorios/csv', { responseType: 'blob' });
+  const url = window.URL.createObjectURL(new Blob([response.data]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', 'relatorio-patrulha-atena.csv');
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+};
+
+const sair = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('usuario');
+  router.push('/login');
+};
+
+onMounted(() => {
+  carregarDados();
+});
+</script>
