@@ -60,9 +60,9 @@
             <span class="mp-raio">{{ m.raioRestricaoMetros }}m</span>
           </div>
           <p><strong>Agressor:</strong> {{ m.nomeAgressor }}</p>
-          <p><strong>Validade:</strong> {{ medida.dataValidade }}</p>
-<p :style="{ color: calcularTempoRestante(medida.dataValidade).expirada ? '#dc2626' : '#6d28d9', fontWeight: '600' }">
-  Tempo restante: {{ calcularTempoRestante(medida.dataValidade).texto }}
+          <p><strong>Validade:</strong> {{ m.dataValidade }}</p>
+<p :style="{ color: calcularTempoRestante(m.dataValidade).expirada ? '#dc2626' : '#6d28d9', fontWeight: '600' }">
+  Tempo restante: {{ calcularTempoRestante(m.dataValidade).texto }}
 </p>
         </div>
       </div>
