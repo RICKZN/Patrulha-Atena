@@ -73,14 +73,15 @@ public class GestaoController {
         return medidaRepo.findByVitimaIdAndAtivaTrue(vitimaId);
     }
 
-    @PostMapping("/medidas")
-    public MedidaProtetiva cadastrarMedida(@RequestBody MedidaProtetiva medida, Authentication auth) {
-        medida.setAtiva(true);
-        if (medida.getDataEmissao() == null) medida.setDataEmissao(LocalDate.now());
-        MedidaProtetiva salva = medidaRepo.save(medida);
-        auditoriaService.registrar(auth.getName(), "CADASTRO_MEDIDA", "Processo: " + salva.getNumeroProcesso());
-        return salva;
-    }
+@PostMapping("/medidas")
+public MedidaProtetiva cadastrarMedida(@RequestBody MedidaProtetiva medida, Authentication auth) {
+    medida.setAtiva(true);
+    if (medida.getDataEmissao() == null) medida.setDataEmissao(LocalDate.now());
+    if (medida.getDataValidade() == null) medida.setDataValidade(LocalDate.now().plusMonths(6));
+    MedidaProtetiva salva = medidaRepo.save(medida);
+    auditoriaService.registrar(auth.getName(), "CADASTRO_MEDIDA", "Processo: " + salva.getNumeroProcesso());
+    return salva;
+}
 
     @DeleteMapping("/medidas/{id}")
     public ResponseEntity<Void> deletarMedida(@PathVariable Long id, Authentication auth) {
