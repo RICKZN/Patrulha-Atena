@@ -150,6 +150,18 @@
                   </td>
                   <td>{{ o.status }}</td>
                   <td>
+                    <td>
+  <button
+    v-if="oc.status !== 'CONCLUIDA'"
+    type="button"
+    class="btn-concluir"
+    :disabled="concluindoId === oc.id"
+    @click="concluirOcorrencia(oc.id)"
+  >
+    {{ concluindoId === oc.id ? 'Concluindo...' : 'Concluir' }}
+  </button>
+  <span v-else class="badge-concluida">Concluída</span>
+</td>
                     <button
                       v-if="o.status === 'ABERTA'"
                       class="btn-sm"
@@ -443,6 +455,31 @@ const selecionarAba = (id) => {
   aba.value = id;
   menuMobileAberto.value = false;
 };
+  const concluindoId = ref(null);
+
+const concluirOcorrencia = async (id) => {
+  if (concluindoId.value === id) return;
+  concluindoId.value = id;
+
+  try {
+    await api.patch(`/ocorrencias/${id}/status`, {
+      status: 'CONCLUIDA',
+      observacaoAgente: 'Atendimento concluído pela guarnição.'
+    });
+
+    // Atualiza imediatamente na tela sem esperar recarregar tudo
+    const item = ocorrencias.value.find((o) => o.id === id);
+    if (item) item.status = 'CONCLUIDA';
+
+    // Atualiza os contadores do topo (Ocorrências, Com Medida Ativa, etc.)
+    if (typeof carregarDados === 'function') await carregarDados();
+  } catch (error) {
+    console.error('Erro ao concluir ocorrência:', error);
+    alert('Erro ao concluir a ocorrência. Verifique a conexão com o servidor.');
+  } finally {
+    concluindoId.value = null;
+  }
+};
 
 const ocorrencias = ref([]);
 const viaturas = ref([]);
@@ -667,6 +704,38 @@ onMounted(carregarDados);
 </script>
 
 <style scoped>
+  .btn-concluir {
+  background-color: #16a34a;
+  color: #ffffff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+  white-space: nowrap;
+}
+
+.btn-concluir:hover:not(:disabled) {
+  background-color: #15803d;
+}
+
+.btn-concluir:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-concluir:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .btn-concluir {
+    width: 100%;
+    padding: 10px;
+    font-size: 0.9rem;
+  }
+}
 .layout {
   display: flex;
   min-height: 100dvh;
