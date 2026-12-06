@@ -190,6 +190,7 @@
             <option disabled value="">Selecione a Vítima</option>
             <option v-for="v in vitimas" :key="v.id" :value="v.id">{{ v.nome }}</option>
           </select>
+          <input type="date" v-model="novaMedida.dataValidade" title="Data de Validade" required />
           <button type="submit" class="btn-primary">Cadastrar Medida</button>
         </form>
 
@@ -213,6 +214,12 @@
                 <td>{{ m.raioRestricaoMetros }}m</td>
                 <td>{{ m.ativa ? 'VIGENTE' : 'ENCERRADA' }}</td>
                 <td>
+                  <td>
+        <div>{{ m.dataValidade || '—' }}</div>
+        <small :style="{ color: calcularTempoRestante(m.dataValidade).expirada ? '#dc2626' : '#16a34a', fontWeight: 'bold' }">
+          {{ calcularTempoRestante(m.dataValidade).texto }}
+        </small>
+              </td>
                   <button
                     type="button"
                     class="btn-sm perigo"
