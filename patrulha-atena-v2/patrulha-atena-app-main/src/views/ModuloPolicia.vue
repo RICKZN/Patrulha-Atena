@@ -150,18 +150,16 @@
                   </td>
                   <td>{{ o.status }}</td>
                   <td>
-                    <td>
-  <button
-    v-if="oc.status !== 'CONCLUIDA'"
-    type="button"
-    class="btn-concluir"
-    :disabled="concluindoId === oc.id"
-    @click="concluirOcorrencia(oc.id)"
-  >
-    {{ concluindoId === oc.id ? 'Concluindo...' : 'Concluir' }}
-  </button>
-  <span v-else class="badge-concluida">Concluída</span>
-</td>
+                    <button
+                      v-if="o.status !== 'CONCLUIDA'"
+                      type="button"
+                      class="btn-concluir"
+                      :disabled="concluindoId === o.id"
+                      @click="concluirOcorrencia(o.id)"
+                    >
+                      {{ concluindoId === o.id ? 'Concluindo...' : 'Concluir' }}
+                    </button>
+                    <span v-else class="badge-concluida">Concluída</span>
                     <button
                       v-if="o.status === 'ABERTA'"
                       class="btn-sm"
