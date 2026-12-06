@@ -2,6 +2,8 @@ package com.ifba.atena.controller;
 
 import com.ifba.atena.dto.OcorrenciaDTO;
 import com.ifba.atena.model.Ocorrencia;
+import com.ifba.atena.repository.OcorrenciaRepository;
+import com.ifba.atena.service.AuditoriaService;
 import com.ifba.atena.service.OcorrenciaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +19,8 @@ import java.util.Map;
 public class OcorrenciaController {
 
     private final OcorrenciaService ocorrenciaService;
+    private final OcorrenciaRepository ocorrenciaRepo;
+    private final AuditoriaService auditoriaService;
 
     @PostMapping
     public ResponseEntity<Ocorrencia> criar(@RequestBody OcorrenciaDTO dto, Authentication auth) {
@@ -41,5 +45,15 @@ public class OcorrenciaController {
         String status = body.getOrDefault("status", "EM_ATENDIMENTO");
         String obs = body.get("observacaoAgente");
         return ResponseEntity.ok(ocorrenciaService.atualizarStatus(id, status, obs, auth.getName()));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deletar(@PathVariable Long id, Authentication auth) {
+        return ocorrenciaRepo.findById(id).map(o -> {
+            ocorrenciaRepo.delete(o);
+            String usuario = auth != null ? auth.getName() : "sistema";
+            auditoriaService.registrar(usuario, "EXCLUSAO_OCORRENCIA", "Ocorrência excluída ID: " + id);
+            return ResponseEntity.noContent().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 }
