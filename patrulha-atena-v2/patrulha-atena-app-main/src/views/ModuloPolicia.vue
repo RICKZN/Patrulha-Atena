@@ -517,7 +517,7 @@ const formatarCpfVitima = () => {
     .replace(/(\d{3})(\d)/, '$1.$2')
     .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 };
-import { ref, onMounted, onUnmounted } from 'vue';
+
 
 const agora = ref(Date.now());
 let timerValidade = null;
