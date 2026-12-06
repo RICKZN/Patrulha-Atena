@@ -4,7 +4,9 @@ import com.ifba.atena.model.*;
 import com.ifba.atena.repository.*;
 import com.ifba.atena.service.AuditoriaService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -46,6 +48,20 @@ public class GestaoController {
         return salvo;
     }
 
+    @DeleteMapping("/usuarios/{id}")
+    public ResponseEntity<?> deletarAssistida(@PathVariable Long id, Authentication auth) {
+        return usuarioRepo.findById(id).map(u -> {
+            try {
+                usuarioRepo.delete(u);
+                auditoriaService.registrar(auth.getName(), "EXCLUSAO_ASSISTIDA", "Excluída: " + u.getNome());
+                return ResponseEntity.noContent().build();
+            } catch (DataIntegrityViolationException e) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of("erro", "Não é possível excluir esta assistida pois ela possui ocorrências, medidas ou mensagens vinculadas."));
+            }
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
     // --- MEDIDAS PROTETIVAS ---
     @GetMapping("/medidas")
     public List<MedidaProtetiva> listarMedidas() {
@@ -66,6 +82,15 @@ public class GestaoController {
         return salva;
     }
 
+    @DeleteMapping("/medidas/{id}")
+    public ResponseEntity<Void> deletarMedida(@PathVariable Long id, Authentication auth) {
+        return medidaRepo.findById(id).map(m -> {
+            medidaRepo.delete(m);
+            auditoriaService.registrar(auth.getName(), "EXCLUSAO_MEDIDA", "Processo excluído: " + m.getNumeroProcesso());
+            return ResponseEntity.noContent().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
     // --- VIATURAS E PATRULHAMENTO ---
     @GetMapping("/viaturas")
     public List<Viatura> listarViaturas(@RequestParam(required = false) String area) {
@@ -81,6 +106,15 @@ public class GestaoController {
         Viatura salva = viaturaRepo.save(viatura);
         auditoriaService.registrar(auth.getName(), "CADASTRO_VIATURA", "Prefixo: " + salva.getPrefixo());
         return salva;
+    }
+
+    @DeleteMapping("/viaturas/{id}")
+    public ResponseEntity<Void> deletarViatura(@PathVariable Long id, Authentication auth) {
+        return viaturaRepo.findById(id).map(v -> {
+            viaturaRepo.delete(v);
+            auditoriaService.registrar(auth.getName(), "EXCLUSAO_VIATURA", "Prefixo excluído: " + v.getPrefixo());
+            return ResponseEntity.noContent().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 
     // --- COMUNICACAO VITIMA <-> AGENTES ---
