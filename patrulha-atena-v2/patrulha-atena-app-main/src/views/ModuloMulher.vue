@@ -103,13 +103,127 @@
       </ul>
     </section>
   </div>
+  <div class="card-mapa-mulher">
+  <div class="mapa-header">
+    <h3>Georreferenciamento — Rondas Ativas (Raio de 18m)</h3>
+    <button type="button" class="btn-atualizar-mapa" @click="atualizarRondasNoMapa">
+      Atualizar GPS
+    </button>
+  </div>
+  <p class="mapa-status">
+    Rondas ativas na cidade: <strong>{{ totalRondasAtivas }}</strong> |
+    Viaturas no seu raio de 18m: <strong>{{ rondasNoRaio18m }}</strong>
+  </p>
+  <div ref="mapaMulherRef" class="mapa-container-mulher"></div>
+</div>
 </template>
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../services/api';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 
+const mapaMulherRef = ref(null);
+let mapaMulher = null;
+let camadaDinamica = null;
+const rondasNoRaio18m = ref(0);
+const totalRondasAtivas = ref(0);
+
+// Coordenada padrão: Brumado - BA (caso o GPS do navegador seja bloqueado)
+const posicaoMulher = ref([-14.2134, -41.6653]);
+
+const inicializarMapaMulher = () => {
+  if (!mapaMulherRef.value || mapaMulher) return;
+
+  mapaMulher = L.map(mapaMulherRef.value).setView(posicaoMulher.value, 18);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19
+  }).addTo(mapaMulher);
+
+  camadaDinamica = L.layerGroup().addTo(mapaMulher);
+
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        posicaoMulher.value = [pos.coords.latitude, pos.coords.longitude];
+        mapaMulher.setView(posicaoMulher.value, 18);
+        atualizarRondasNoMapa();
+      },
+      () => atualizarRondasNoMapa(),
+      { enableHighAccuracy: true }
+    );
+  } else {
+    atualizarRondasNoMapa();
+  }
+};
+
+const atualizarRondasNoMapa = async () => {
+  if (!mapaMulher || !camadaDinamica) return;
+  camadaDinamica.clearLayers();
+
+  const [lat, lng] = posicaoMulher.value;
+
+  // Marcador da Assistida
+  L.circleMarker([lat, lng], {
+    radius: 8,
+    color: '#6d28d9',
+    fillColor: '#8b5cf6',
+    fillOpacity: 1
+  })
+    .bindPopup('<strong>Sua localização atual</strong>')
+    .addTo(camadaDinamica);
+
+  // Raio de 18 metros conforme o Documento de Visão
+  L.circle([lat, lng], {
+    radius: 18,
+    color: '#7c3aed',
+    fillColor: '#7c3aed',
+    fillOpacity: 0.15,
+    weight: 2
+  })
+    .bindPopup('Raio de monitoramento ativo (18m)')
+    .addTo(camadaDinamica);
+
+  try {
+    const { data: viaturas } = await api.get('/viaturas');
+    const ativas = (viaturas || []).filter((v) => v.emRonda);
+    totalRondasAtivas.value = ativas.length;
+
+    let dentroDoRaio = 0;
+
+    ativas.forEach((vtr) => {
+      // Usa coordenadas da viatura se existirem no modelo, ou simula posição próxima em Brumado
+      const vLat = vtr.latitude ?? lat + 0.0001;
+      const vLng = vtr.longitude ?? lng + 0.0001;
+
+      const distancia = mapaMulher.distance([lat, lng], [vLat, vLng]);
+      if (distancia <= 18) dentroDoRaio++;
+
+      L.circleMarker([vLat, vLng], {
+        radius: 8,
+        color: '#1d4ed8',
+        fillColor: '#3b82f6',
+        fillOpacity: 1
+      })
+        .bindPopup(
+          `<strong>Viatura ${vtr.prefixo}</strong><br/>Área: ${vtr.areaCobertura || 'Brumado'}<br/>Distância: ${Math.round(distancia)}m`
+        )
+        .addTo(camadaDinamica);
+    });
+
+    rondasNoRaio18m.value = dentroDoRaio;
+  } catch (e) {
+    console.error('Erro ao carregar rondas no mapa:', e);
+  }
+};
+
+onMounted(() => {
+  inicializarMapaMulher();
+});
 const router = useRouter();
 const usuario = ref(JSON.parse(localStorage.getItem('usuario') || 'null'));
 const bairro = ref('Brumado - BA');
@@ -227,6 +341,45 @@ onMounted(carregarDados);
 </script>
 
 <style scoped>
+  .card-mapa-mulher {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.mapa-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mapa-status {
+  font-size: 0.9rem;
+  color: #4b5563;
+  margin-bottom: 10px;
+}
+
+.mapa-container-mulher {
+  width: 100%;
+  height: 280px;
+  border-radius: 10px;
+  z-index: 1;
+}
+
+.btn-atualizar-mapa {
+  background-color: #6d28d9;
+  color: #fff;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
 .wrapper {
   max-width: 720px;
   margin: auto;
