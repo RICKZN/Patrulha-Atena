@@ -31,6 +31,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**", "/h2-console/**").permitAll()
                 // A tela da assistida recebe apenas posições operacionais das viaturas.
                 .requestMatchers(HttpMethod.GET, "/api/viaturas/posicoes").hasAnyRole("AGENTE", "VITIMA")
+                .requestMatchers(HttpMethod.GET, "/api/agressores/vitima/**").authenticated()
+                .requestMatchers("/api/agressores/**").hasRole("AGENTE")
                 // Rotas de gestão e atualização de posição exclusivas de agentes.
                 .requestMatchers("/api/viaturas/**", "/api/relatorios/**", "/api/auditoria/**").hasRole("AGENTE")
                 .requestMatchers(HttpMethod.POST, "/api/medidas/**").hasRole("AGENTE")
