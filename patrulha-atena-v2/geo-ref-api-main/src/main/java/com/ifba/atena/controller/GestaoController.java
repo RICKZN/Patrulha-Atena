@@ -25,6 +25,7 @@ import java.util.Map;
 public class GestaoController {
 
     private final UsuarioRepository usuarioRepo;
+    private final AgressorRepository agressorRepo;
     private final MedidaProtetivaRepository medidaRepo;
     private final ViaturaRepository viaturaRepo;
     private final MensagemComunicacaoRepository mensagemRepo;
@@ -49,6 +50,31 @@ public class GestaoController {
         return salvo;
     }
 
+    @PatchMapping("/usuarios/{id}/localizacao")
+    public ResponseEntity<?> atualizarLocalizacaoAssistida(@PathVariable Long id,
+            @RequestBody Map<String, Object> body, Authentication auth) {
+        Usuario solicitante = usuarioRepo.findByEmail(auth.getName()).orElse(null);
+        if (solicitante == null || (!solicitante.getId().equals(id)
+                && solicitante.getPerfil() != Usuario.Perfil.AGENTE)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        Double latitude = numero(body.get("latitude"));
+        Double longitude = numero(body.get("longitude"));
+        if (latitude == null || longitude == null || latitude < -90 || latitude > 90
+                || longitude < -180 || longitude > 180) {
+            return ResponseEntity.badRequest().body(Map.of("erro", "Coordenadas inválidas."));
+        }
+        return usuarioRepo.findById(id).map(vitima -> {
+            if (vitima.getPerfil() != Usuario.Perfil.VITIMA) {
+                return ResponseEntity.badRequest().body(Map.of("erro", "Assistida não encontrada."));
+            }
+            vitima.setUltimaLatitude(latitude);
+            vitima.setUltimaLongitude(longitude);
+            usuarioRepo.save(vitima);
+            return ResponseEntity.noContent().build();
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
     @DeleteMapping("/usuarios/{id}")
     public ResponseEntity<?> deletarAssistida(@PathVariable Long id, Authentication auth) {
         return usuarioRepo.findById(id).map(u -> {
@@ -61,6 +87,83 @@ public class GestaoController {
                         .body(Map.of("erro", "Não é possível excluir esta assistida pois ela possui ocorrências, medidas ou mensagens vinculadas."));
             }
         }).orElse(ResponseEntity.notFound().build());
+    }
+
+    // --- AGRESSORES E LOCALIZAÇÃO CADASTRADA ---
+    @GetMapping("/agressores/mapa")
+    public List<Map<String, Object>> listarAgressoresParaMapa() {
+        return agressorRepo.findAll().stream().map(this::resumoAgressor).toList();
+    }
+
+    @GetMapping("/agressores/vitima/{vitimaId}")
+    public ResponseEntity<?> listarAgressoresDaVitima(@PathVariable Long vitimaId, Authentication auth) {
+        Usuario solicitante = usuarioRepo.findByEmail(auth.getName()).orElse(null);
+        boolean agente = auth.getAuthorities().stream().anyMatch(a -> "ROLE_AGENTE".equals(a.getAuthority()));
+        if (solicitante == null || (!agente && !solicitante.getId().equals(vitimaId))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(agressorRepo.findByVitimaId(vitimaId).stream().map(this::resumoAgressor).toList());
+    }
+
+    @PostMapping("/agressores")
+    public ResponseEntity<?> cadastrarAgressor(@RequestBody Map<String, Object> body, Authentication auth) {
+        String nome = body.get("nome") != null ? body.get("nome").toString().trim() : "";
+        String endereco = body.get("endereco") != null ? body.get("endereco").toString().trim() : "";
+        Double latitude = numero(body.get("latitude"));
+        Double longitude = numero(body.get("longitude"));
+        Long vitimaId = numeroLong(body.get("vitimaId"));
+        if (nome.isBlank() || endereco.isBlank() || latitude == null || longitude == null
+                || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 || vitimaId == null) {
+            return ResponseEntity.badRequest().body(Map.of("erro", "Informe nome, endereço, coordenadas e assistida vinculada."));
+        }
+        Usuario vitima = usuarioRepo.findById(vitimaId).orElse(null);
+        if (vitima == null || vitima.getPerfil() != Usuario.Perfil.VITIMA) {
+            return ResponseEntity.badRequest().body(Map.of("erro", "Assistida não encontrada."));
+        }
+
+        Agressor agressor = new Agressor();
+        agressor.setNome(nome);
+        agressor.setCpf(body.get("cpf") != null ? body.get("cpf").toString() : null);
+        agressor.setEndereco(endereco);
+        agressor.setLatitude(latitude);
+        agressor.setLongitude(longitude);
+        agressor.setVitima(vitima);
+        Agressor salvo = agressorRepo.save(agressor);
+        auditoriaService.registrar(auth.getName(), "CADASTRO_AGRESSOR", "Cadastrado agressor vinculado à assistida ID: " + vitimaId);
+        return ResponseEntity.ok(resumoAgressor(salvo));
+    }
+
+    @DeleteMapping("/agressores/{id}")
+    public ResponseEntity<Void> deletarAgressor(@PathVariable Long id, Authentication auth) {
+        return agressorRepo.findById(id).map(agressor -> {
+            agressorRepo.delete(agressor);
+            auditoriaService.registrar(auth.getName(), "EXCLUSAO_AGRESSOR", "Excluído agressor ID: " + id);
+            return ResponseEntity.noContent().<Void>build();
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    private Map<String, Object> resumoAgressor(Agressor agressor) {
+        Map<String, Object> resumo = new HashMap<>();
+        resumo.put("id", agressor.getId());
+        resumo.put("nome", agressor.getNome());
+        resumo.put("endereco", agressor.getEndereco());
+        resumo.put("latitude", agressor.getLatitude());
+        resumo.put("longitude", agressor.getLongitude());
+        resumo.put("vitimaId", agressor.getVitima() != null ? agressor.getVitima().getId() : null);
+        resumo.put("vitimaNome", agressor.getVitima() != null ? agressor.getVitima().getNome() : null);
+        return resumo;
+    }
+
+    private Double numero(Object valor) {
+        if (valor instanceof Number n) return n.doubleValue();
+        try { return valor != null ? Double.valueOf(valor.toString()) : null; }
+        catch (NumberFormatException e) { return null; }
+    }
+
+    private Long numeroLong(Object valor) {
+        if (valor instanceof Number n) return n.longValue();
+        try { return valor != null ? Long.valueOf(valor.toString()) : null; }
+        catch (NumberFormatException e) { return null; }
     }
 
     // --- MEDIDAS PROTETIVAS ---
@@ -158,26 +261,45 @@ public MedidaProtetiva cadastrarMedida(@RequestBody MedidaProtetiva medida, Auth
 
     // --- COMUNICACAO VITIMA <-> AGENTES ---
     @GetMapping("/mensagens/vitima/{vitimaId}")
-    public List<MensagemComunicacao> listarMensagensVitima(@PathVariable Long vitimaId) {
-        return mensagemRepo.findByVitimaIdOrderByDataHoraAsc(vitimaId);
+    public ResponseEntity<?> listarMensagensVitima(@PathVariable Long vitimaId, Authentication auth) {
+        Usuario solicitante = usuarioRepo.findByEmail(auth.getName()).orElse(null);
+        boolean agente = auth.getAuthorities().stream().anyMatch(a -> "ROLE_AGENTE".equals(a.getAuthority()));
+        if (solicitante == null || (!agente && !solicitante.getId().equals(vitimaId))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        if (!usuarioRepo.existsById(vitimaId)) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok(mensagemRepo.findByVitimaIdOrderByDataHoraAsc(vitimaId));
     }
 
     @GetMapping("/mensagens")
-    public List<MensagemComunicacao> listarTodasMensagens() {
-        return mensagemRepo.findAllByOrderByDataHoraDesc();
+    public ResponseEntity<?> listarTodasMensagens(Authentication auth) {
+        boolean agente = auth.getAuthorities().stream().anyMatch(a -> "ROLE_AGENTE".equals(a.getAuthority()));
+        return agente ? ResponseEntity.ok(mensagemRepo.findAllByOrderByDataHoraDesc())
+                : ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
     @PostMapping("/mensagens")
-    public MensagemComunicacao enviarMensagem(@RequestBody Map<String, Object> body, Authentication auth) {
-        Usuario remetente = usuarioRepo.findByEmail(auth.getName()).orElseThrow();
-        Long vitimaId = Long.valueOf(body.get("vitimaId").toString());
-        Usuario vitima = usuarioRepo.findById(vitimaId).orElseThrow();
+    public ResponseEntity<?> enviarMensagem(@RequestBody Map<String, Object> body, Authentication auth) {
+        Usuario remetente = usuarioRepo.findByEmail(auth.getName()).orElse(null);
+        Long vitimaId = numeroLong(body.get("vitimaId"));
+        if (remetente == null || vitimaId == null || body.get("conteudo") == null
+                || body.get("conteudo").toString().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("erro", "Informe a mensagem e a assistida."));
+        }
+        boolean agente = auth.getAuthorities().stream().anyMatch(a -> "ROLE_AGENTE".equals(a.getAuthority()));
+        if (!agente && !remetente.getId().equals(vitimaId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        Usuario vitima = usuarioRepo.findById(vitimaId).orElse(null);
+        if (vitima == null || vitima.getPerfil() != Usuario.Perfil.VITIMA) {
+            return ResponseEntity.badRequest().body(Map.of("erro", "Assistida não encontrada."));
+        }
 
         MensagemComunicacao msg = new MensagemComunicacao();
         msg.setRemetente(remetente);
         msg.setVitima(vitima);
         msg.setConteudo(body.get("conteudo").toString());
-        return mensagemRepo.save(msg);
+        return ResponseEntity.ok(mensagemRepo.save(msg));
     }
 
     // --- NOTIFICACOES INTERNAS ---
