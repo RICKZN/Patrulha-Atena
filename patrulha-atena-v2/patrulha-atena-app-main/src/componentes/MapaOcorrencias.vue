@@ -5,12 +5,12 @@
       <button type="button" class="btn-demo" @click="$emit('toggle-modo-demo')">
         {{ modoDemo ? 'Sair do modo demonstração' : 'Iniciar modo demonstração' }}
       </button>
-      <strong v-if="modoDemo" class="aviso-demo-mapa">DADOS FICTÍCIOS — SIMULAÇÃO</strong>
+      <strong v-if="modoDemo" class="aviso-demo-mapa">CADASTROS REAIS — POSIÇÕES SIMULADAS</strong>
       <div v-if="modoDemo" class="legenda">
-        <span class="dot azul"></span> Viaturas fictícias
-        <span class="dot roxo"></span> Assistida fictícia
-        <span class="dot vermelho"></span> Agressor fictício
-        <span class="dot raio"></span> Raio fictício de 500m
+        <span class="dot azul"></span> Viaturas cadastradas (movimento simulado)
+        <span class="dot roxo"></span> Assistidas cadastradas
+        <span class="dot vermelho"></span> Agressores cadastrados
+        <span class="dot raio"></span> Áreas de proteção cadastradas
       </div>
       <div v-else class="legenda">
         <span class="dot azul"></span> Viaturas em Ronda
@@ -27,7 +27,7 @@
 <script setup>
 import { onMounted, onUnmounted, watch } from 'vue';
 import L from 'leaflet';
-import { obterCenarioDemo } from '../utils/simulacaoDemo';
+import { deslocarCoordenada, simularAproximacao, simularPosicaoCircular } from '../utils/simulacaoDemo';
 
 const props = defineProps({
   viaturas: { type: Array, default: () => [] },
@@ -44,7 +44,8 @@ let camadaOcorrencias = null;
 let camadaProtecao = null;
 let camadaDemo = null;
 let intervaloDemo = null;
-let raioProtecaoDemo = null;
+let enquadramentoDemoAplicado = false;
+const circulosProtecaoDemo = new Map();
 const marcadoresViaturas = new Map();
 const marcadoresDemo = new Map();
 const marcadoresVitimas = new Map();
@@ -87,7 +88,7 @@ onUnmounted(() => {
   camadaOcorrencias = null;
   camadaProtecao = null;
   camadaDemo = null;
-  raioProtecaoDemo = null;
+  circulosProtecaoDemo.clear();
   marcadoresViaturas.clear();
   marcadoresDemo.clear();
   marcadoresVitimas.clear();
@@ -115,37 +116,104 @@ const renderizar = () => {
     marcadoresVitimas.clear();
     marcadoresAgressores.forEach((marcador) => marcador.remove());
     marcadoresAgressores.clear();
+    circulosProtecaoDemo.forEach((circulo) => circulo.remove());
+    circulosProtecaoDemo.clear();
 
-    const cenario = obterCenarioDemo();
-    const distanciaDemo = map.distance(cenario.assistida.posicao, cenario.agressor.posicao);
-    const agressorNoRaioDemo = avaliarProximidade(
-      cenario.agressor,
-      cenario.assistida,
-      distanciaDemo,
-      cenario.assistida.raioProtecaoMetros,
-      true
-    );
-    const itens = [
-      ...cenario.viaturas.map((viatura) => ({ ...viatura, posicao: viatura.posicao, cor: '#2563eb' })),
-      { ...cenario.assistida, cor: '#7c3aed' },
-      { ...cenario.agressor, cor: '#dc2626' }
-    ];
     const idsDemo = new Set();
-    itens.forEach((item) => {
-      idsDemo.add(item.id);
-      let marcador = marcadoresDemo.get(item.id);
+    const pontosDemo = [];
+    const agora = Date.now();
+    const fallback = [-14.2039, -41.6653];
+    const posicaoCadastrada = (latitude, longitude, coordenadaFallback = fallback) => {
+      const lat = Number(latitude);
+      const lng = Number(longitude);
+      return latitude != null && longitude != null && Number.isFinite(lat) && Number.isFinite(lng)
+        ? [lat, lng]
+        : coordenadaFallback;
+    };
+    const vitimasDemo = props.vitimas.map((vitima) => {
+      const base = posicaoCadastrada(vitima.ultimaLatitude, vitima.ultimaLongitude);
+      const raios = props.medidas
+        .filter((medida) => medida.ativa && String(medida.vitima?.id) === String(vitima.id))
+        .map((medida) => Number(medida.raioRestricaoMetros))
+        .filter((raio) => Number.isFinite(raio) && raio > 0);
+      return {
+        ...vitima,
+        posicaoBase: base,
+        coordenadaAusente: vitima.ultimaLatitude == null || vitima.ultimaLongitude == null,
+        posicao: simularPosicaoCircular(base, 'vitima-' + vitima.id, agora, 45),
+        raioDemo: raios.length ? Math.max(...raios) : 500
+      };
+    });
+    const vitimasPorId = new Map(vitimasDemo.map((vitima) => [String(vitima.id), vitima]));
+
+    vitimasDemo.forEach((vitima) => {
+      const id = 'DEMO-VITIMA-' + vitima.id;
+      idsDemo.add(id);
+      pontosDemo.push(vitima.posicao);
+      let marcador = marcadoresDemo.get(id);
       if (!marcador) {
-        marcador = L.circleMarker(item.posicao, {
-          radius: item.id === cenario.assistida.id ? 9 : 8,
-          color: item.cor,
-          fillColor: item.cor,
-          fillOpacity: 0.95
-        }).addTo(camadaDemo).bindPopup('');
-        marcadoresDemo.set(item.id, marcador);
+        marcador = L.circleMarker(vitima.posicao, { radius: 9, color: '#7c3aed', fillColor: '#8b5cf6', fillOpacity: 0.95 })
+          .addTo(camadaDemo).bindPopup('');
+        marcadoresDemo.set(id, marcador);
+      } else marcador.setLatLng(vitima.posicao);
+      marcador.setPopupContent('<strong>' + vitima.nome + '</strong><br/>SIMULAÇÃO — posição fictícia baseada no cadastro' +
+        (vitima.coordenadaAusente ? '<br/>Sem coordenada cadastrada; usando ponto de referência da cidade.' : ''));
+
+      const circulo = L.circle(vitima.posicao, {
+        radius: vitima.raioDemo,
+        color: '#7c3aed', fillColor: '#7c3aed', fillOpacity: 0.12, weight: 2
+      }).bindPopup('Raio de proteção simulado — ' + vitima.raioDemo + 'm');
+      circulo.addTo(camadaDemo);
+      circulosProtecaoDemo.set(String(vitima.id), circulo);
+      vitima.circuloDemo = circulo;
+    });
+
+    props.agressores.forEach((agressor) => {
+      const vitima = vitimasPorId.get(String(agressor.vitimaId));
+      const origem = posicaoCadastrada(
+        agressor.latitude,
+        agressor.longitude,
+        deslocarCoordenada(vitima?.posicaoBase || fallback, agressor.id, (vitima?.raioDemo || 500) * 1.6)
+      );
+      const posicao = vitima
+        ? simularAproximacao(origem, vitima.posicao, 'agressor-' + agressor.id, agora)
+        : simularPosicaoCircular(origem, 'agressor-' + agressor.id, agora, 250);
+      const id = 'DEMO-AGRESSOR-' + agressor.id;
+      idsDemo.add(id);
+      pontosDemo.push(posicao);
+      let marcador = marcadoresDemo.get(id);
+      if (!marcador) {
+        marcador = L.circleMarker(posicao, { radius: 8, color: '#c2410c', fillColor: '#f97316', fillOpacity: 1 })
+          .addTo(camadaDemo).bindPopup('');
+        marcadoresDemo.set(id, marcador);
+      } else marcador.setLatLng(posicao);
+
+      const distancia = vitima ? map.distance(vitima.posicao, posicao) : Infinity;
+      const dentro = vitima && avaliarProximidade(agressor, vitima, distancia, vitima.raioDemo, true);
+      if (dentro) {
+        vitima.circuloDemo.setStyle({ color: '#dc2626', fillColor: '#ef4444', fillOpacity: 0.2 });
+        vitima.circuloDemo.setPopupContent('ALERTA SIMULADO: ' + agressor.nome + ' próximo a ' + vitima.nome);
+        marcador.setStyle({ color: '#991b1b', fillColor: '#dc2626' });
       } else {
-        marcador.setLatLng(item.posicao);
+        marcador.setStyle({ color: '#c2410c', fillColor: '#f97316' });
       }
-      marcador.setPopupContent(`<strong>${item.prefixo || item.nome}</strong><br/>SIMULAÇÃO — posição fictícia`);
+      marcador.setPopupContent('<strong>' + agressor.nome + '</strong><br/>SIMULAÇÃO — posição fictícia baseada no endereço cadastrado');
+    });
+
+    const baseViaturas = vitimasDemo[0]?.posicaoBase || fallback;
+    props.viaturas.forEach((viatura) => {
+      const origem = posicaoCadastrada(viatura.latitudeAtual, viatura.longitudeAtual, baseViaturas);
+      const posicao = simularPosicaoCircular(origem, 'viatura-' + viatura.id, agora, 250);
+      const id = 'DEMO-VIATURA-' + viatura.id;
+      idsDemo.add(id);
+      pontosDemo.push(posicao);
+      let marcador = marcadoresDemo.get(id);
+      if (!marcador) {
+        marcador = L.circleMarker(posicao, { radius: 9, color: '#1d4ed8', fillColor: '#3b82f6', fillOpacity: 1 })
+          .addTo(camadaDemo).bindPopup('');
+        marcadoresDemo.set(id, marcador);
+      } else marcador.setLatLng(posicao);
+      marcador.setPopupContent('<strong>' + viatura.prefixo + '</strong><br/>SIMULAÇÃO — posição fictícia da viatura cadastrada');
     });
 
     marcadoresDemo.forEach((marcador, id) => {
@@ -154,29 +222,18 @@ const renderizar = () => {
         marcadoresDemo.delete(id);
       }
     });
-    if (!raioProtecaoDemo) {
-      raioProtecaoDemo = L.circle(cenario.assistida.posicao, {
-        radius: cenario.assistida.raioProtecaoMetros,
-        color: agressorNoRaioDemo ? '#dc2626' : '#7c3aed',
-        fillColor: agressorNoRaioDemo ? '#ef4444' : '#7c3aed',
-        fillOpacity: 0.15,
-        weight: 2
-      }).addTo(camadaDemo).bindPopup(`Raio fictício de proteção — ${cenario.assistida.raioProtecaoMetros}m`);
-    } else {
-      raioProtecaoDemo.setLatLng(cenario.assistida.posicao);
-      raioProtecaoDemo.setRadius(cenario.assistida.raioProtecaoMetros);
-      raioProtecaoDemo.setStyle({
-        color: agressorNoRaioDemo ? '#dc2626' : '#7c3aed',
-        fillColor: agressorNoRaioDemo ? '#ef4444' : '#7c3aed'
-      });
+    if (!enquadramentoDemoAplicado && pontosDemo.length) {
+      map.fitBounds(L.latLngBounds(pontosDemo).pad(0.15), { maxZoom: 15 });
+      enquadramentoDemoAplicado = true;
     }
     return;
   }
 
   camadaDemo.clearLayers();
+  enquadramentoDemoAplicado = false;
   camadaProtecao.clearLayers();
   marcadoresDemo.clear();
-  raioProtecaoDemo = null;
+  circulosProtecaoDemo.clear();
 
   // Assistidas e raios vinculados a medidas protetivas vigentes.
   const idsVitimasVisiveis = new Set();
