@@ -106,12 +106,19 @@
   <div class="card-mapa-mulher">
   <div class="mapa-header">
     <h3>Georreferenciamento — Rondas Ativas (Raio de 18m)</h3>
-    <button type="button" class="btn-atualizar-mapa" @click="atualizarRondasNoMapa">
-      Atualizar GPS
+    <button type="button" class="btn-atualizar-mapa" @click="atualizarRondasNoMapa" :disabled="modoDemo">
+      Atualizar viaturas
+    </button>
+    <button type="button" class="btn-atualizar-mapa" @click="alternarModoDemo">
+      {{ modoDemo ? 'Encerrar simulação' : 'Simular mapa' }}
+    </button>
+    <button type="button" class="btn-atualizar-mapa" @click="alternarGpsMulher" :disabled="modoDemo">
+      {{ gpsMulherAtivo ? 'Pausar meu GPS' : 'Ativar meu GPS ao vivo' }}
     </button>
   </div>
   <p class="mapa-status">
-    Rondas ativas na cidade: <strong>{{ totalRondasAtivas }}</strong> |
+    <strong v-if="modoDemo" class="aviso-demo-mulher">DADOS FICTÍCIOS — SIMULAÇÃO</strong>
+    <span v-else>GPS: <strong>{{ statusGps }}</strong></span> | Rondas ativas na cidade: <strong>{{ totalRondasAtivas }}</strong> |
     Viaturas no seu raio de 18m: <strong>{{ rondasNoRaio18m }}</strong>
   </p>
   <div ref="mapaMulherRef" class="mapa-container-mulher"></div>
@@ -124,106 +131,223 @@ import { useRouter } from 'vue-router';
 import api from '../services/api';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { obterCenarioDemo } from '../utils/simulacaoDemo';
 
 const mapaMulherRef = ref(null);
 let mapaMulher = null;
 let camadaDinamica = null;
+let marcadorMulher = null;
+let raioProtecao = null;
+let watcherGpsMulher = null;
+let intervaloRondas = null;
+let intervaloDemoMulher = null;
+const gpsMulherAtivo = ref(false);
+const modoDemo = ref(false);
+const marcadoresViaturas = new Map();
+let marcadorAgressorDemo = null;
 const rondasNoRaio18m = ref(0);
 const totalRondasAtivas = ref(0);
+const statusGps = ref('GPS desligado');
 
-// Coordenada padrão: Brumado - BA (caso o GPS do navegador seja bloqueado)
+// Coordenada padrão de Brumado enquanto o dispositivo ainda não informa o GPS.
 const posicaoMulher = ref([-14.2134, -41.6653]);
+
+const alternarModoDemo = () => {
+  modoDemo.value = !modoDemo.value;
+  if (modoDemo.value) {
+    if (watcherGpsMulher !== null && navigator.geolocation) navigator.geolocation.clearWatch(watcherGpsMulher);
+    watcherGpsMulher = null;
+    gpsMulherAtivo.value = false;
+    statusGps.value = 'GPS desligado';
+  } else {
+    marcadoresViaturas.forEach((marcador, id) => {
+      if (String(id).startsWith('DEMO-')) {
+        marcador.remove();
+        marcadoresViaturas.delete(id);
+      }
+    });
+    posicaoMulher.value = [-14.2134, -41.6653];
+    marcadorMulher.setLatLng(posicaoMulher.value);
+    raioProtecao.setLatLng(posicaoMulher.value);
+    marcadorMulher.setPopupContent('<strong>Sua localização atual</strong>');
+    raioProtecao.setPopupContent('Raio de monitoramento ativo (18m)');
+    mapaMulher.setView(posicaoMulher.value, 18);
+  }
+  if (modoDemo.value && !intervaloDemoMulher) {
+    intervaloDemoMulher = setInterval(atualizarRondasNoMapa, 1200);
+  } else if (!modoDemo.value && intervaloDemoMulher) {
+    clearInterval(intervaloDemoMulher);
+    intervaloDemoMulher = null;
+  }
+  atualizarRondasNoMapa();
+};
+
+const alternarGpsMulher = () => {
+  if (gpsMulherAtivo.value) {
+    if (watcherGpsMulher !== null && navigator.geolocation) navigator.geolocation.clearWatch(watcherGpsMulher);
+    watcherGpsMulher = null;
+    gpsMulherAtivo.value = false;
+    statusGps.value = 'Pausado; usando a última posição do aparelho';
+    return;
+  }
+  if (!navigator.geolocation) {
+    statusGps.value = 'GPS indisponível; usando Brumado como referência';
+    return;
+  }
+
+  statusGps.value = 'Aguardando autorização do GPS...';
+  gpsMulherAtivo.value = true;
+  watcherGpsMulher = navigator.geolocation.watchPosition((posicao) => {
+    posicaoMulher.value = [posicao.coords.latitude, posicao.coords.longitude];
+    statusGps.value = 'Ao vivo';
+    marcadorMulher.setLatLng(posicaoMulher.value);
+    raioProtecao.setLatLng(posicaoMulher.value);
+    mapaMulher.panTo(posicaoMulher.value, { animate: true });
+    atualizarRondasNoMapa();
+  }, (erro) => {
+    if (erro.code === 1) {
+      if (watcherGpsMulher !== null) navigator.geolocation.clearWatch(watcherGpsMulher);
+      gpsMulherAtivo.value = false;
+      watcherGpsMulher = null;
+      statusGps.value = 'Permissão negada; usando Brumado como referência';
+    } else {
+      statusGps.value = 'GPS temporariamente indisponível; tentando novamente';
+    }
+  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+};
+
+const atualizarRondasNoMapa = async () => {
+  if (!mapaMulher || !camadaDinamica) return;
+  if (modoDemo.value) {
+    const cenario = obterCenarioDemo();
+    posicaoMulher.value = cenario.assistida.posicao;
+    marcadorMulher.setLatLng(posicaoMulher.value);
+    marcadorMulher.setPopupContent('<strong>Assistida fictícia</strong><br/>SIMULAÇÃO — posição fictícia');
+    raioProtecao.setLatLng(posicaoMulher.value);
+    raioProtecao.setPopupContent('Raio fictício de proteção — simulação');
+    mapaMulher.panTo(posicaoMulher.value, { animate: true });
+    const [latDemo, lngDemo] = posicaoMulher.value;
+    const idsDemo = new Set();
+    let dentroDoRaioDemo = 0;
+
+    cenario.viaturas.forEach((viatura) => {
+      const [vLat, vLng] = viatura.posicao;
+      const distancia = mapaMulher.distance([latDemo, lngDemo], [vLat, vLng]);
+      if (distancia <= 18) dentroDoRaioDemo++;
+      const id = viatura.id;
+      idsDemo.add(id);
+      let marcador = marcadoresViaturas.get(id);
+      if (!marcador) {
+        marcador = L.circleMarker([vLat, vLng], { radius: 8, color: '#1d4ed8', fillColor: '#3b82f6', fillOpacity: 1 })
+          .addTo(camadaDinamica).bindPopup('');
+        marcadoresViaturas.set(id, marcador);
+      } else {
+        marcador.setLatLng([vLat, vLng]);
+      }
+      marcador.setPopupContent(`<strong>${viatura.prefixo}</strong><br/>SIMULAÇÃO — posição fictícia`);
+    });
+    marcadoresViaturas.forEach((marcador, id) => {
+      if (!idsDemo.has(id)) {
+        marcador.remove();
+        marcadoresViaturas.delete(id);
+      }
+    });
+
+    const [aLat, aLng] = cenario.agressor.posicao;
+    if (!marcadorAgressorDemo) {
+      marcadorAgressorDemo = L.circleMarker([aLat, aLng], { radius: 8, color: '#b91c1c', fillColor: '#ef4444', fillOpacity: 1 })
+        .addTo(camadaDinamica).bindPopup('');
+    } else {
+      marcadorAgressorDemo.setLatLng([aLat, aLng]);
+    }
+    marcadorAgressorDemo.setPopupContent('<strong>Agressor fictício</strong><br/>SIMULAÇÃO — posição fictícia');
+    totalRondasAtivas.value = cenario.viaturas.length;
+    rondasNoRaio18m.value = dentroDoRaioDemo;
+    return;
+  }
+  if (marcadorAgressorDemo) {
+    marcadorAgressorDemo.remove();
+    marcadorAgressorDemo = null;
+  }
+  const [lat, lng] = posicaoMulher.value;
+
+  try {
+    const { data: viaturas } = await api.get('/viaturas/posicoes');
+    const ativas = (viaturas || []).filter((viatura) => viatura.emRonda);
+    totalRondasAtivas.value = ativas.length;
+    let dentroDoRaio = 0;
+    const idsVisiveis = new Set();
+
+    ativas.forEach((viatura) => {
+      const vLat = Number(viatura.latitudeAtual);
+      const vLng = Number(viatura.longitudeAtual);
+      if (viatura.latitudeAtual == null || viatura.longitudeAtual == null || !Number.isFinite(vLat) || !Number.isFinite(vLng)) return;
+
+      const distancia = mapaMulher.distance([lat, lng], [vLat, vLng]);
+      if (distancia <= 18) dentroDoRaio++;
+
+      const id = String(viatura.id);
+      idsVisiveis.add(id);
+      let marcador = marcadoresViaturas.get(id);
+      if (!marcador) {
+        marcador = L.circleMarker([vLat, vLng], {
+          radius: 8,
+          color: '#1d4ed8',
+          fillColor: '#3b82f6',
+          fillOpacity: 1
+        }).addTo(camadaDinamica).bindPopup('');
+        marcadoresViaturas.set(id, marcador);
+      } else {
+        marcador.setLatLng([vLat, vLng]);
+      }
+      marcador.setPopupContent(
+        `<strong>Viatura ${viatura.prefixo}</strong><br/>Área: ${viatura.areaCobertura || 'Brumado'}<br/>Distância: ${Math.round(distancia)}m<br/>Última atualização: ${viatura.ultimaAtualizacao ? new Date(viatura.ultimaAtualizacao).toLocaleTimeString('pt-BR') : '—'}`
+      );
+    });
+
+    marcadoresViaturas.forEach((marcador, id) => {
+      if (!idsVisiveis.has(id)) {
+        marcador.remove();
+        marcadoresViaturas.delete(id);
+      }
+    });
+    rondasNoRaio18m.value = dentroDoRaio;
+  } catch (erro) {
+    console.error('Erro ao carregar posições das rondas:', erro);
+  }
+};
 
 const inicializarMapaMulher = () => {
   if (!mapaMulherRef.value || mapaMulher) return;
-
   mapaMulher = L.map(mapaMulherRef.value).setView(posicaoMulher.value, 18);
-
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19
   }).addTo(mapaMulher);
 
   camadaDinamica = L.layerGroup().addTo(mapaMulher);
-
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        posicaoMulher.value = [pos.coords.latitude, pos.coords.longitude];
-        mapaMulher.setView(posicaoMulher.value, 18);
-        atualizarRondasNoMapa();
-      },
-      () => atualizarRondasNoMapa(),
-      { enableHighAccuracy: true }
-    );
-  } else {
-    atualizarRondasNoMapa();
-  }
-};
-
-const atualizarRondasNoMapa = async () => {
-  if (!mapaMulher || !camadaDinamica) return;
-  camadaDinamica.clearLayers();
-
-  const [lat, lng] = posicaoMulher.value;
-
-  // Marcador da Assistida
-  L.circleMarker([lat, lng], {
+  marcadorMulher = L.circleMarker(posicaoMulher.value, {
     radius: 8,
     color: '#6d28d9',
     fillColor: '#8b5cf6',
     fillOpacity: 1
-  })
-    .bindPopup('<strong>Sua localização atual</strong>')
-    .addTo(camadaDinamica);
-
-  // Raio de 18 metros conforme o Documento de Visão
-  L.circle([lat, lng], {
+  }).bindPopup('<strong>Sua localização atual</strong>').addTo(camadaDinamica);
+  raioProtecao = L.circle(posicaoMulher.value, {
     radius: 18,
     color: '#7c3aed',
     fillColor: '#7c3aed',
     fillOpacity: 0.15,
     weight: 2
-  })
-    .bindPopup('Raio de monitoramento ativo (18m)')
-    .addTo(camadaDinamica);
+  }).bindPopup('Raio de monitoramento ativo (18m)').addTo(camadaDinamica);
 
-  try {
-    const { data: viaturas } = await api.get('/viaturas');
-    const ativas = (viaturas || []).filter((v) => v.emRonda);
-    totalRondasAtivas.value = ativas.length;
-
-    let dentroDoRaio = 0;
-
-    ativas.forEach((vtr) => {
-      // Usa coordenadas da viatura se existirem no modelo, ou simula posição próxima em Brumado
-      const vLat = vtr.latitude ?? lat + 0.0001;
-      const vLng = vtr.longitude ?? lng + 0.0001;
-
-      const distancia = mapaMulher.distance([lat, lng], [vLat, vLng]);
-      if (distancia <= 18) dentroDoRaio++;
-
-      L.circleMarker([vLat, vLng], {
-        radius: 8,
-        color: '#1d4ed8',
-        fillColor: '#3b82f6',
-        fillOpacity: 1
-      })
-        .bindPopup(
-          `<strong>Viatura ${vtr.prefixo}</strong><br/>Área: ${vtr.areaCobertura || 'Brumado'}<br/>Distância: ${Math.round(distancia)}m`
-        )
-        .addTo(camadaDinamica);
-    });
-
-    rondasNoRaio18m.value = dentroDoRaio;
-  } catch (e) {
-    console.error('Erro ao carregar rondas no mapa:', e);
-  }
+  atualizarRondasNoMapa();
 };
 
 onMounted(() => {
   inicializarMapaMulher();
+  intervaloRondas = setInterval(atualizarRondasNoMapa, 5000);
 });
+
 const router = useRouter();
 const usuario = ref(JSON.parse(localStorage.getItem('usuario') || 'null'));
 const bairro = ref('Brumado - BA');
@@ -264,6 +388,13 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (timerValidade) clearInterval(timerValidade);
+  if (intervaloRondas) clearInterval(intervaloRondas);
+  if (intervaloDemoMulher) clearInterval(intervaloDemoMulher);
+  if (watcherGpsMulher !== null && navigator.geolocation) navigator.geolocation.clearWatch(watcherGpsMulher);
+  watcherGpsMulher = null;
+  gpsMulherAtivo.value = false;
+  if (mapaMulher) mapaMulher.remove();
+  mapaMulher = null;
 });
 
 const calcularTempoRestante = (dataValidade) => {
@@ -350,6 +481,7 @@ onMounted(carregarDados);
 
 .mapa-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -378,6 +510,15 @@ onMounted(carregarDados);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.aviso-demo-mulher {
+  color: #b91c1c;
+}
+
+.btn-atualizar-mapa:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .wrapper {
   max-width: 720px;
