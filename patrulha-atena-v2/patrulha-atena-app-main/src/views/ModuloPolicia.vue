@@ -80,7 +80,13 @@
       </header>
 
       <!-- Cards de Resumo -->
-      <div v-if="relatorio" class="kpis">
+      <div v-if="modoDemoMapa" class="kpis">
+        <div class="kpi"><span>Viaturas fictícias</span><strong>2</strong></div>
+        <div class="kpi"><span>Assistida fictícia</span><strong>1</strong></div>
+        <div class="kpi critico"><span>Agressor fictício</span><strong>1</strong></div>
+        <div class="kpi"><span>Banco de dados</span><strong>Sem alterações</strong></div>
+      </div>
+      <div v-else-if="relatorio" class="kpis">
         <div class="kpi">
           <span>Ocorrências</span>
           <strong>{{ relatorio.totalOcorrencias }}</strong>
@@ -101,8 +107,14 @@
 
       <!-- ABA 1: MAPA E OCORRÊNCIAS -->
       <div v-if="aba === 'mapa'">
-        <MapaOcorrencias :viaturas="viaturas" :ocorrencias="ocorrencias" :vitimas="vitimas" />
+        <MapaOcorrencias
+          :viaturas="viaturas"
+          :ocorrencias="ocorrencias"
+          :modo-demo="modoDemoMapa"
+          @toggle-modo-demo="modoDemoMapa = !modoDemoMapa"
+        />
 
+        <template v-if="!modoDemoMapa">
         <div class="card">
           <h3>Notificações Internas Recentes</h3>
           <div
@@ -180,6 +192,11 @@
             </table>
           </div>
         </div>
+        </template>
+        <div v-else class="card aviso-demo">
+          <strong>Modo demonstração ativo.</strong>
+          <span>O mapa usa personagens e rotas fictícias; as tabelas com dados do sistema ficam ocultas nesta tela.</span>
+        </div>
       </div>
 
       <!-- ABA 2: MEDIDAS PROTETIVAS -->
@@ -248,11 +265,23 @@
       <!-- ABA 3: VIATURAS E FILTRO POR LOCALIZAÇÃO -->
       <div v-if="aba === 'viaturas'" class="card">
         <h3>Viaturas e Corpos Policiais</h3>
+        <div class="rastreamento-viatura">
+          <label for="viatura-rastreada">Viatura que está em ronda</label>
+          <select id="viatura-rastreada" v-model="viaturaRastreadaId" :disabled="gpsViaturaAtivo">
+            <option value="">Selecione a viatura</option>
+            <option v-for="v in viaturasAtivas" :key="v.id" :value="String(v.id)">
+              {{ v.prefixo }} — {{ v.areaCobertura || 'Área não informada' }}
+            </option>
+          </select>
+          <button type="button" class="btn-primary" @click="alternarRastreamentoViatura">
+            {{ gpsViaturaAtivo ? 'Parar GPS da viatura' : 'Iniciar GPS da viatura' }}
+          </button>
+          <p aria-live="polite">{{ statusGpsViatura }}</p>
+        </div>
         <div class="filtro-bar">
           <input
             v-model="filtroArea"
             placeholder="Filtrar patrulhamento por bairro / área..."
-            @input="buscarViaturas"
           />
         </div>
 
@@ -277,7 +306,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="v in viaturas" :key="v.id">
+              <tr v-for="v in viaturasFiltradas" :key="v.id">
                 <td><strong>{{ v.prefixo }}</strong></td>
                 <td>{{ v.placa }}</td>
                 <td>{{ v.policiaisResponsaveis }}</td>
@@ -425,6 +454,7 @@ import MapaOcorrencias from '../componentes/MapaOcorrencias.vue';
 const router = useRouter();
 const usuario = ref(JSON.parse(localStorage.getItem('usuario') || 'null'));
 const aba = ref('mapa');
+const modoDemoMapa = ref(false);
 
 // Inicia minimizada por padrão
 const sidebarMinimizada = ref(true);
@@ -493,7 +523,19 @@ const mensagens = ref([]);
 const textoMensagem = ref('');
 
 const novaMedida = ref({ numeroProcesso: '', nomeAgressor: '', cpfAgressor: '', raioRestricaoMetros: 500, vitimaId: '' });
-const novaViatura = ref({ prefixo: '', placa: '', policiaisResponsaveis: '', areaCobertura: '', latitudeAtual: -14.2045, longitudeAtual: -41.6645, emRonda: true });
+const novaViatura = ref({ prefixo: '', placa: '', policiaisResponsaveis: '', areaCobertura: '', latitudeAtual: null, longitudeAtual: null, emRonda: true });
+const viaturaRastreadaId = ref('');
+const gpsViaturaAtivo = ref(false);
+const statusGpsViatura = ref('O GPS da viatura só é compartilhado enquanto o rastreamento estiver ativo.');
+const viaturasAtivas = computed(() => viaturas.value.filter((v) => v.emRonda));
+const viaturasFiltradas = computed(() => {
+  const termo = filtroArea.value.trim().toLocaleLowerCase('pt-BR');
+  if (!termo) return viaturas.value;
+  return viaturas.value.filter((v) => `${v.areaCobertura || ''} ${v.prefixo || ''}`.toLocaleLowerCase('pt-BR').includes(termo));
+});
+let watcherGpsViatura = null;
+let intervaloPosicoesViaturas = null;
+let ultimoEnvioGpsViatura = 0;
 
 const criarEstadoInicialVitima = () => ({
   nome: '',
@@ -528,6 +570,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (timerValidade) clearInterval(timerValidade);
+  if (intervaloPosicoesViaturas) clearInterval(intervaloPosicoesViaturas);
+  pararRastreamentoViatura();
 });
 
 const calcularTempoRestante = (dataValidade) => {
@@ -573,9 +617,61 @@ const carregarDados = async () => {
   logs.value = rLog.data;
 };
 
-const buscarViaturas = async () => {
-  const { data } = await api.get('/viaturas', { params: { area: filtroArea.value } });
-  viaturas.value = data;
+const atualizarPosicoesViaturas = async () => {
+  try {
+    const { data } = await api.get('/viaturas');
+    viaturas.value = data;
+  } catch (error) {
+    console.error('Não foi possível atualizar as posições das viaturas:', error);
+  }
+};
+
+const pararRastreamentoViatura = () => {
+  if (watcherGpsViatura !== null && navigator.geolocation) navigator.geolocation.clearWatch(watcherGpsViatura);
+  watcherGpsViatura = null;
+  gpsViaturaAtivo.value = false;
+};
+
+const alternarRastreamentoViatura = () => {
+  if (gpsViaturaAtivo.value) {
+    pararRastreamentoViatura();
+    statusGpsViatura.value = 'Rastreamento parado. A posição deixou de ser atualizada.';
+    return;
+  }
+  if (!viaturaRastreadaId.value) {
+    statusGpsViatura.value = 'Selecione uma viatura em ronda antes de iniciar.';
+    return;
+  }
+  if (!navigator.geolocation) {
+    statusGpsViatura.value = 'Este navegador não oferece acesso ao GPS.';
+    return;
+  }
+
+  const idViatura = viaturaRastreadaId.value;
+  ultimoEnvioGpsViatura = 0;
+  gpsViaturaAtivo.value = true;
+  statusGpsViatura.value = 'Aguardando autorização e sinal do GPS...';
+  watcherGpsViatura = navigator.geolocation.watchPosition(async (posicao) => {
+    if (Date.now() - ultimoEnvioGpsViatura < 4000) return;
+    ultimoEnvioGpsViatura = Date.now();
+    const latitude = posicao.coords.latitude;
+    const longitude = posicao.coords.longitude;
+    try {
+      await api.patch(`/viaturas/${idViatura}/localizacao`, { latitude, longitude });
+      const viatura = viaturas.value.find((v) => String(v.id) === idViatura);
+      if (viatura) Object.assign(viatura, { latitudeAtual: latitude, longitudeAtual: longitude, ultimaAtualizacao: new Date().toISOString() });
+      statusGpsViatura.value = `GPS ativo — posição atualizada às ${new Date().toLocaleTimeString('pt-BR')}.`;
+    } catch (error) {
+      statusGpsViatura.value = 'Não foi possível enviar a posição ao servidor. Verifique a conexão.';
+      console.error('Falha ao enviar posição da viatura:', error);
+    }
+  }, (erro) => {
+    const foiNegada = erro.code === 1;
+    pararRastreamentoViatura();
+    statusGpsViatura.value = foiNegada
+      ? 'A permissão de localização foi negada. Ative-a no navegador para compartilhar o GPS.'
+      : 'Não foi possível obter o GPS. Verifique o sinal e tente novamente.';
+  }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
 };
 
 const mudarStatus = async (id, status) => {
@@ -611,7 +707,7 @@ const deletarMedida = async (medida) => {
 
 const salvarViatura = async () => {
   await api.post('/viaturas', novaViatura.value);
-  novaViatura.value = { prefixo: '', placa: '', policiaisResponsaveis: '', areaCobertura: '', latitudeAtual: -14.2045, longitudeAtual: -41.6645, emRonda: true };
+  novaViatura.value = { prefixo: '', placa: '', policiaisResponsaveis: '', areaCobertura: '', latitudeAtual: null, longitudeAtual: null, emRonda: true };
   await carregarDados();
 };
 
@@ -698,10 +794,50 @@ const sair = () => {
   router.push('/');
 };
 
-onMounted(carregarDados);
+onMounted(() => {
+  carregarDados();
+  intervaloPosicoesViaturas = setInterval(atualizarPosicoesViaturas, 5000);
+});
 </script>
 
 <style scoped>
+ .rastreamento-viatura {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+  background: #eef2ff;
+}
+
+.rastreamento-viatura label,
+.rastreamento-viatura p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.rastreamento-viatura select {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.rastreamento-viatura p {
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 560px) {
+  .rastreamento-viatura { grid-template-columns: 1fr; }
+  .rastreamento-viatura label,
+  .rastreamento-viatura p { grid-column: 1; }
+}
+
   .btn-concluir {
   background-color: #16a34a;
   color: #ffffff;
