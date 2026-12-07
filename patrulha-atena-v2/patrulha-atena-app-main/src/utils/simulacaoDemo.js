@@ -42,6 +42,7 @@ export const obterCenarioDemo = (agora = Date.now()) => ({
   assistida: {
     id: 'DEMO-ASSISTIDA',
     nome: 'Assistida fictícia',
+    raioProtecaoMetros: 500,
     posicao: moverNaRota(rotas.assistida, agora, 12000)
   },
   agressor: {
