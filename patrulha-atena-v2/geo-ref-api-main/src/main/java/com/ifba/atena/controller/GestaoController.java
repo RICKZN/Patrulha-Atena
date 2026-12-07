@@ -207,7 +207,7 @@ public MedidaProtetiva cadastrarMedida(@RequestBody MedidaProtetiva medida, Auth
 
     @GetMapping("/viaturas/posicoes")
     public List<Map<String, Object>> listarPosicoesViaturas() {
-        return viaturaRepo.findByEmRondaTrue().stream().map(viatura -> {
+        return viaturaRepo.findAll().stream().map(viatura -> {
             Map<String, Object> posicao = new HashMap<>();
             posicao.put("id", viatura.getId());
             posicao.put("prefixo", viatura.getPrefixo());
