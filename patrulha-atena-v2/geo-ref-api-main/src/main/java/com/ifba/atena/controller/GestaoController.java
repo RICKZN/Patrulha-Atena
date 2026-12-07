@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -99,6 +100,43 @@ public MedidaProtetiva cadastrarMedida(@RequestBody MedidaProtetiva medida, Auth
             return viaturaRepo.findByAreaCoberturaContainingIgnoreCase(area);
         }
         return viaturaRepo.findAll();
+    }
+
+    @GetMapping("/viaturas/posicoes")
+    public List<Map<String, Object>> listarPosicoesViaturas() {
+        return viaturaRepo.findByEmRondaTrue().stream().map(viatura -> {
+            Map<String, Object> posicao = new HashMap<>();
+            posicao.put("id", viatura.getId());
+            posicao.put("prefixo", viatura.getPrefixo());
+            posicao.put("areaCobertura", viatura.getAreaCobertura());
+            posicao.put("emRonda", viatura.getEmRonda());
+            posicao.put("latitudeAtual", viatura.getLatitudeAtual());
+            posicao.put("longitudeAtual", viatura.getLongitudeAtual());
+            posicao.put("ultimaAtualizacao", viatura.getUltimaAtualizacao());
+            return posicao;
+        }).toList();
+    }
+
+    @PatchMapping("/viaturas/{id}/localizacao")
+    public ResponseEntity<?> atualizarLocalizacaoViatura(
+            @PathVariable Long id,
+            @RequestBody Map<String, Double> coordenadas) {
+        Double latitude = coordenadas.get("latitude");
+        Double longitude = coordenadas.get("longitude");
+        if (latitude == null || longitude == null
+                || latitude < -90 || latitude > 90
+                || longitude < -180 || longitude > 180) {
+            return ResponseEntity.badRequest().body("Coordenadas inválidas.");
+        }
+
+        Viatura viatura = viaturaRepo.findById(id).orElse(null);
+        if (viatura == null) return ResponseEntity.notFound().build();
+
+        viatura.setLatitudeAtual(latitude);
+        viatura.setLongitudeAtual(longitude);
+        viatura.setUltimaAtualizacao(LocalDateTime.now());
+        viaturaRepo.save(viatura);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/viaturas")
