@@ -75,3 +75,78 @@ Patrulha-Atena-main/
 - Frontend: src/views/ModuloPolicia.vue contém os cadastros e o compartilhamento de localização da viatura selecionada.
 - Frontend: src/utils/simulacaoDemo.js calcula os deslocamentos usados no modo de demonstração.
 - Backend: model/Usuario.java, model/Agressor.java, model/Viatura.java e model/MedidaProtetiva.java descrevem os registros usados pelo mapa.
+
+  Eu escolheria estes **3 trechos principais**, porque mostram o desenho do mapa, o compartilhamento de GPS e os dados que representam os marcadores.
+
+### 1. Mapa: raio de proteção e alerta
+
+Em [MapaOcorrencias.vue:263](/C:/Users/riquelme/Documents/Codex/2026-12-06/2026-12-06t19-10-56-802755127z/work/patrulha-atena/Patrulha-Atena-main/patrulha-atena-v2/patrulha-atena-app-main/src/componentes/MapaOcorrencias.vue:263), o círculo é desenhado com o raio cadastrado; nas linhas 301–305, o mapa compara as posições e colore o círculo de vermelho quando detecta proximidade:
+
+```js
+const circulo = L.circle([latitude, longitude], {
+  radius: raio,
+  color: '#7c3aed',
+  fillColor: '#7c3aed'
+});
+
+const distancia = map.distance(vitimaComRaio.posicao, [latitude, longitude]);
+const dentro = avaliarProximidade(agressor, vitimaComRaio.vitima, distancia, vitimaComRaio.raio);
+if (dentro) {
+  vitimaComRaio.circulo.setStyle({
+    color: '#dc2626',
+    fillColor: '#ef4444',
+    fillOpacity: 0.2
+  });
+}
+```
+
+### 2. GPS: posição da assistida e da viatura
+
+A assistida compartilha a localização do próprio aparelho em [ModuloMulher.vue:254](/C:/Users/riquelme/Documents/Codex/2026-12-06/2026-12-06t19-10-56-802755127z/work/patrulha-atena/Patrulha-Atena-main/patrulha-atena-v2/patrulha-atena-app-main/src/views/ModuloMulher.vue:254). No módulo da Polícia, a equipe seleciona uma viatura e o GPS do aparelho que a acompanha atualiza suas coordenadas em [ModuloPolicia.vue:776](/C:/Users/riquelme/Documents/Codex/2026-12-06/2026-12-06t19-10-56-802755127z/work/patrulha-atena/Patrulha-Atena-main/patrulha-atena-v2/patrulha-atena-app-main/src/views/ModuloPolicia.vue:776):
+
+```js
+// ModuloMulher.vue
+watcherGpsMulher = navigator.geolocation.watchPosition((posicao) => {
+  posicaoMulher.value = [posicao.coords.latitude, posicao.coords.longitude];
+  marcadorMulher.setLatLng(posicaoMulher.value);
+  raioProtecao.setLatLng(posicaoMulher.value);
+});
+
+// ModuloPolicia.vue
+const idViatura = viaturaRastreadaId.value;
+watcherGpsViatura = navigator.geolocation.watchPosition(async (posicao) => {
+  const latitude = posicao.coords.latitude;
+  const longitude = posicao.coords.longitude;
+  await api.patch(`/viaturas/${idViatura}/localizacao`, { latitude, longitude });
+});
+```
+
+### 3. Modelos dos marcadores
+
+Os modelos do backend mostram quais dados representam assistida, agressor, viatura e medida protetiva:
+
+```java
+// Usuario.java: perfil VITIMA e última posição
+public enum Perfil { AGENTE, VITIMA, ADMIN }
+private Double ultimaLatitude;
+private Double ultimaLongitude;
+
+// Agressor.java
+private String endereco;
+private Double latitude;
+private Double longitude;
+private Usuario vitima;
+
+// Viatura.java
+private String prefixo;
+private Double latitudeAtual;
+private Double longitudeAtual;
+private boolean emRonda;
+
+// MedidaProtetiva.java
+private Double raioRestricaoMetros;
+private boolean ativa;
+private Usuario vitima;
+```
+
+
