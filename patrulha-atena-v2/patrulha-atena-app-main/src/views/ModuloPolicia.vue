@@ -92,10 +92,10 @@
 
       <!-- Cards de Resumo -->
       <div v-if="modoDemoMapa" class="kpis">
-        <div class="kpi"><span>Viaturas fictícias</span><strong>2</strong></div>
-        <div class="kpi"><span>Assistida fictícia</span><strong>1</strong></div>
-        <div class="kpi critico"><span>Agressor fictício</span><strong>1</strong></div>
-        <div class="kpi"><span>Banco de dados</span><strong>Sem alterações</strong></div>
+        <div class="kpi"><span>Viaturas cadastradas</span><strong>{{ viaturas.length }}</strong></div>
+        <div class="kpi"><span>Assistidas cadastradas</span><strong>{{ vitimas.length }}</strong></div>
+        <div class="kpi critico"><span>Agressores cadastrados</span><strong>{{ agressores.length }}</strong></div>
+        <div class="kpi"><span>Modo demonstração</span><strong>Posições simuladas</strong></div>
       </div>
       <div v-else-if="relatorio" class="kpis">
         <div class="kpi">
@@ -125,7 +125,7 @@
           :medidas="medidas"
           :agressores="agressores"
           :modo-demo="modoDemoMapa"
-          @toggle-modo-demo="modoDemoMapa = !modoDemoMapa"
+          @toggle-modo-demo="alternarModoDemoMapa"
           @proximity-alert="notificarProximidade"
         />
 
@@ -537,14 +537,29 @@ const alternarSidebar = () => {
 const selecionarAba = (id) => {
   aba.value = id;
   menuMobileAberto.value = false;
+  if (id === 'mapa') prepararSomAlerta();
 };
 
-const tocarAlerta = () => {
+const alternarModoDemoMapa = () => {
+  if (!modoDemoMapa.value) prepararSomAlerta();
+  modoDemoMapa.value = !modoDemoMapa.value;
+};
+
+const prepararSomAlerta = () => {
   try {
     const AudioContextApi = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextApi) return;
     contextoAudioAlerta ||= new AudioContextApi();
     if (contextoAudioAlerta.state === 'suspended') contextoAudioAlerta.resume();
+  } catch (error) {
+    console.warn('Não foi possível preparar o som do alerta:', error);
+  }
+};
+
+const tocarAlerta = () => {
+  try {
+    prepararSomAlerta();
+    if (!contextoAudioAlerta) return;
     [880, 1100].forEach((frequencia, indice) => {
       const inicio = contextoAudioAlerta.currentTime + indice * 0.24;
       const oscilador = contextoAudioAlerta.createOscillator();
