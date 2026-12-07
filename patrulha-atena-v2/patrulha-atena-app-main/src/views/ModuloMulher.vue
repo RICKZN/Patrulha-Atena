@@ -8,11 +8,32 @@
       <button type="button" class="btn-sair" @click="sair">Sair</button>
     </header>
 
+    <div class="card-mapa-mulher">
+      <div class="mapa-header">
+        <h3>Georreferenciamento — Proteção ({{ raioProtecaoMetros }}m)</h3>
+        <button type="button" class="btn-atualizar-mapa" @click="atualizarRondasNoMapa" :disabled="modoDemo">Atualizar viaturas</button>
+        <button type="button" class="btn-atualizar-mapa" @click="alternarModoDemo">
+          {{ modoDemo ? 'Encerrar simulação' : 'Simular mapa' }}
+        </button>
+        <button type="button" class="btn-atualizar-mapa" @click="alternarGpsMulher" :disabled="modoDemo">
+          {{ gpsMulherAtivo ? 'Pausar meu GPS' : 'Ativar meu GPS ao vivo' }}
+        </button>
+      </div>
+      <p class="mapa-status">
+        <strong v-if="modoDemo" class="aviso-demo-mulher">DADOS FICTÍCIOS — SIMULAÇÃO</strong>
+        <span v-else>GPS: <strong>{{ statusGps }}</strong></span> |
+        Rondas ativas: <strong>{{ totalRondasAtivas }}</strong> |
+        Viaturas no raio: <strong>{{ rondasDentroRaio }}</strong> |
+        Agressores cadastrados: <strong>{{ totalAgressoresNoMapa }}</strong>
+      </p>
+      <div ref="mapaMulherRef" class="mapa-container-mulher"></div>
+    </div>
+
     <!-- Acionamento de Emergência -->
     <section class="card emergencia">
       <div class="emergencia-header">
         <h2>Emergência 24h</h2>
-        <span class="gps-tag">📍 GPS Ativo</span>
+        <span class="gps-tag">📍 {{ gpsMulherAtivo ? 'GPS ao vivo' : 'GPS sob demanda' }}</span>
       </div>
       <p>Sua localização exata será enviada para a equipe da Ronda Maria da Penha em Brumado/BA.</p>
 
@@ -90,8 +111,11 @@
           placeholder="Escreva para a equipe..."
           required
         />
-        <button type="submit">Enviar</button>
+        <button type="submit" :disabled="enviandoMensagem">
+          {{ enviandoMensagem ? 'Enviando...' : 'Enviar' }}
+        </button>
       </form>
+      <p v-if="erroChat" class="feedback" aria-live="polite">{{ erroChat }}</p>
     </section>
 
     <!-- Orientações -->
@@ -103,30 +127,10 @@
       </ul>
     </section>
   </div>
-  <div class="card-mapa-mulher">
-  <div class="mapa-header">
-    <h3>Georreferenciamento — Rondas Ativas (Raio de 18m)</h3>
-    <button type="button" class="btn-atualizar-mapa" @click="atualizarRondasNoMapa" :disabled="modoDemo">
-      Atualizar viaturas
-    </button>
-    <button type="button" class="btn-atualizar-mapa" @click="alternarModoDemo">
-      {{ modoDemo ? 'Encerrar simulação' : 'Simular mapa' }}
-    </button>
-    <button type="button" class="btn-atualizar-mapa" @click="alternarGpsMulher" :disabled="modoDemo">
-      {{ gpsMulherAtivo ? 'Pausar meu GPS' : 'Ativar meu GPS ao vivo' }}
-    </button>
-  </div>
-  <p class="mapa-status">
-    <strong v-if="modoDemo" class="aviso-demo-mulher">DADOS FICTÍCIOS — SIMULAÇÃO</strong>
-    <span v-else>GPS: <strong>{{ statusGps }}</strong></span> | Rondas ativas na cidade: <strong>{{ totalRondasAtivas }}</strong> |
-    Viaturas no seu raio de 18m: <strong>{{ rondasNoRaio18m }}</strong>
-  </p>
-  <div ref="mapaMulherRef" class="mapa-container-mulher"></div>
-</div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../services/api';
 import L from 'leaflet';
@@ -139,18 +143,54 @@ let camadaDinamica = null;
 let marcadorMulher = null;
 let raioProtecao = null;
 let watcherGpsMulher = null;
+let ultimoEnvioGpsMulher = 0;
 let intervaloRondas = null;
 let intervaloDemoMulher = null;
 const gpsMulherAtivo = ref(false);
 const modoDemo = ref(false);
 const marcadoresViaturas = new Map();
-let marcadorAgressorDemo = null;
-const rondasNoRaio18m = ref(0);
+const marcadoresAgressores = new Map();
+const rondasDentroRaio = ref(0);
 const totalRondasAtivas = ref(0);
+const totalAgressoresNoMapa = ref(0);
 const statusGps = ref('GPS desligado');
 
 // Coordenada padrão de Brumado enquanto o dispositivo ainda não informa o GPS.
 const posicaoMulher = ref([-14.2134, -41.6653]);
+
+const renderizarAgressores = (lista, simulacao = false) => {
+  const idsVisiveis = new Set();
+  (lista || []).forEach((agressor) => {
+    const coordenadas = simulacao ? agressor.posicao : [agressor.latitude, agressor.longitude];
+    const latitude = Number(coordenadas?.[0]);
+    const longitude = Number(coordenadas?.[1]);
+    if (coordenadas?.[0] == null || coordenadas?.[1] == null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    const id = String(agressor.id);
+    idsVisiveis.add(id);
+    let marcador = marcadoresAgressores.get(id);
+    if (!marcador) {
+      marcador = L.circleMarker([latitude, longitude], {
+        radius: 8,
+        color: simulacao ? '#b91c1c' : '#c2410c',
+        fillColor: simulacao ? '#ef4444' : '#f97316',
+        fillOpacity: 1
+      }).addTo(camadaDinamica).bindPopup('');
+      marcadoresAgressores.set(id, marcador);
+    } else {
+      marcador.setLatLng([latitude, longitude]);
+    }
+    marcador.setPopupContent(simulacao
+      ? '<strong>Agressor fictício</strong><br/>SIMULAÇÃO — posição fictícia'
+      : `<strong>Agressor cadastrado: ${agressor.nome}</strong><br/>Endereço de referência — não é rastreamento ao vivo`);
+  });
+  marcadoresAgressores.forEach((marcador, id) => {
+    if (!idsVisiveis.has(id)) {
+      marcador.remove();
+      marcadoresAgressores.delete(id);
+    }
+  });
+  totalAgressoresNoMapa.value = idsVisiveis.size;
+};
 
 const alternarModoDemo = () => {
   modoDemo.value = !modoDemo.value;
@@ -166,12 +206,17 @@ const alternarModoDemo = () => {
         marcadoresViaturas.delete(id);
       }
     });
-    posicaoMulher.value = [-14.2134, -41.6653];
+    posicaoMulher.value = [
+      usuario.value?.ultimaLatitude ?? -14.2134,
+      usuario.value?.ultimaLongitude ?? -41.6653
+    ];
     marcadorMulher.setLatLng(posicaoMulher.value);
     raioProtecao.setLatLng(posicaoMulher.value);
+    raioProtecao.setRadius(raioProtecaoMetros.value);
     marcadorMulher.setPopupContent('<strong>Sua localização atual</strong>');
-    raioProtecao.setPopupContent('Raio de monitoramento ativo (18m)');
-    mapaMulher.setView(posicaoMulher.value, 18);
+    raioProtecao.setRadius(raioProtecaoMetros.value);
+    raioProtecao.setPopupContent(`Raio de proteção cadastrado (${raioProtecaoMetros.value}m)`);
+    mapaMulher.fitBounds(raioProtecao.getBounds(), { padding: [32, 32], maxZoom: 16 });
   }
   if (modoDemo.value && !intervaloDemoMulher) {
     intervaloDemoMulher = setInterval(atualizarRondasNoMapa, 1200);
@@ -179,6 +224,7 @@ const alternarModoDemo = () => {
     clearInterval(intervaloDemoMulher);
     intervaloDemoMulher = null;
   }
+  if (modoDemo.value) mapaMulher.fitBounds(raioProtecao.getBounds(), { padding: [32, 32], maxZoom: 15 });
   atualizarRondasNoMapa();
 };
 
@@ -203,6 +249,13 @@ const alternarGpsMulher = () => {
     marcadorMulher.setLatLng(posicaoMulher.value);
     raioProtecao.setLatLng(posicaoMulher.value);
     mapaMulher.panTo(posicaoMulher.value, { animate: true });
+    if (Date.now() - ultimoEnvioGpsMulher >= 5000 && usuario.value?.id) {
+      ultimoEnvioGpsMulher = Date.now();
+      api.patch(`/usuarios/${usuario.value.id}/localizacao`, {
+        latitude: posicao.coords.latitude,
+        longitude: posicao.coords.longitude
+      }).catch((erro) => console.error('Não foi possível sincronizar a posição da assistida:', erro));
+    }
     atualizarRondasNoMapa();
   }, (erro) => {
     if (erro.code === 1) {
@@ -224,7 +277,8 @@ const atualizarRondasNoMapa = async () => {
     marcadorMulher.setLatLng(posicaoMulher.value);
     marcadorMulher.setPopupContent('<strong>Assistida fictícia</strong><br/>SIMULAÇÃO — posição fictícia');
     raioProtecao.setLatLng(posicaoMulher.value);
-    raioProtecao.setPopupContent('Raio fictício de proteção — simulação');
+    raioProtecao.setRadius(cenario.assistida.raioProtecaoMetros);
+    raioProtecao.setPopupContent(`Raio fictício de proteção — ${cenario.assistida.raioProtecaoMetros}m`);
     mapaMulher.panTo(posicaoMulher.value, { animate: true });
     const [latDemo, lngDemo] = posicaoMulher.value;
     const idsDemo = new Set();
@@ -233,7 +287,7 @@ const atualizarRondasNoMapa = async () => {
     cenario.viaturas.forEach((viatura) => {
       const [vLat, vLng] = viatura.posicao;
       const distancia = mapaMulher.distance([latDemo, lngDemo], [vLat, vLng]);
-      if (distancia <= 18) dentroDoRaioDemo++;
+      if (distancia <= cenario.assistida.raioProtecaoMetros) dentroDoRaioDemo++;
       const id = viatura.id;
       idsDemo.add(id);
       let marcador = marcadoresViaturas.get(id);
@@ -253,22 +307,14 @@ const atualizarRondasNoMapa = async () => {
       }
     });
 
-    const [aLat, aLng] = cenario.agressor.posicao;
-    if (!marcadorAgressorDemo) {
-      marcadorAgressorDemo = L.circleMarker([aLat, aLng], { radius: 8, color: '#b91c1c', fillColor: '#ef4444', fillOpacity: 1 })
-        .addTo(camadaDinamica).bindPopup('');
-    } else {
-      marcadorAgressorDemo.setLatLng([aLat, aLng]);
-    }
-    marcadorAgressorDemo.setPopupContent('<strong>Agressor fictício</strong><br/>SIMULAÇÃO — posição fictícia');
+    renderizarAgressores([cenario.agressor], true);
     totalRondasAtivas.value = cenario.viaturas.length;
-    rondasNoRaio18m.value = dentroDoRaioDemo;
+    rondasDentroRaio.value = dentroDoRaioDemo;
     return;
   }
-  if (marcadorAgressorDemo) {
-    marcadorAgressorDemo.remove();
-    marcadorAgressorDemo = null;
-  }
+  raioProtecao.setRadius(raioProtecaoMetros.value);
+  raioProtecao.setPopupContent(`Raio de proteção cadastrado (${raioProtecaoMetros.value}m)`);
+  renderizarAgressores(agressores.value);
   const [lat, lng] = posicaoMulher.value;
 
   try {
@@ -284,7 +330,7 @@ const atualizarRondasNoMapa = async () => {
       if (viatura.latitudeAtual == null || viatura.longitudeAtual == null || !Number.isFinite(vLat) || !Number.isFinite(vLng)) return;
 
       const distancia = mapaMulher.distance([lat, lng], [vLat, vLng]);
-      if (distancia <= 18) dentroDoRaio++;
+      if (distancia <= raioProtecaoMetros.value) dentroDoRaio++;
 
       const id = String(viatura.id);
       idsVisiveis.add(id);
@@ -311,7 +357,7 @@ const atualizarRondasNoMapa = async () => {
         marcadoresViaturas.delete(id);
       }
     });
-    rondasNoRaio18m.value = dentroDoRaio;
+    rondasDentroRaio.value = dentroDoRaio;
   } catch (erro) {
     console.error('Erro ao carregar posições das rondas:', erro);
   }
@@ -319,7 +365,8 @@ const atualizarRondasNoMapa = async () => {
 
 const inicializarMapaMulher = () => {
   if (!mapaMulherRef.value || mapaMulher) return;
-  mapaMulher = L.map(mapaMulherRef.value).setView(posicaoMulher.value, 18);
+  const zoomInicial = raioProtecaoMetros.value >= 300 ? 15 : 18;
+  mapaMulher = L.map(mapaMulherRef.value).setView(posicaoMulher.value, zoomInicial);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19
@@ -333,17 +380,23 @@ const inicializarMapaMulher = () => {
     fillOpacity: 1
   }).bindPopup('<strong>Sua localização atual</strong>').addTo(camadaDinamica);
   raioProtecao = L.circle(posicaoMulher.value, {
-    radius: 18,
+    radius: raioProtecaoMetros.value,
     color: '#7c3aed',
     fillColor: '#7c3aed',
     fillOpacity: 0.15,
     weight: 2
-  }).bindPopup('Raio de monitoramento ativo (18m)').addTo(camadaDinamica);
+  }).bindPopup(`Raio de proteção cadastrado (${raioProtecaoMetros.value}m)`).addTo(camadaDinamica);
 
   atualizarRondasNoMapa();
 };
 
 onMounted(() => {
+  const latitudeCadastrada = Number(usuario.value?.ultimaLatitude);
+  const longitudeCadastrada = Number(usuario.value?.ultimaLongitude);
+  if (usuario.value?.ultimaLatitude != null && usuario.value?.ultimaLongitude != null
+      && Number.isFinite(latitudeCadastrada) && Number.isFinite(longitudeCadastrada)) {
+    posicaoMulher.value = [latitudeCadastrada, longitudeCadastrada];
+  }
   inicializarMapaMulher();
   intervaloRondas = setInterval(atualizarRondasNoMapa, 5000);
 });
@@ -355,9 +408,21 @@ const descricao = ref('');
 const feedback = ref('');
 const enviandoSos = ref(false);
 const medidas = ref([]);
+const agressores = ref([]);
+const raioProtecaoMetros = computed(() => {
+  if (modoDemo.value) return obterCenarioDemo().assistida.raioProtecaoMetros;
+  const raios = medidas.value
+    .filter((medida) => medida.ativa !== false)
+    .map((medida) => Number(medida.raioRestricaoMetros))
+    .filter((raio) => Number.isFinite(raio) && raio > 0);
+  return raios.length ? Math.max(...raios) : 500;
+});
 const mensagens = ref([]);
 const texto = ref('');
 const chatBox = ref(null);
+const erroChat = ref('');
+const enviandoMensagem = ref(false);
+let intervaloChatMulher = null;
 
 const rolarChat = async () => {
   await nextTick();
@@ -368,13 +433,29 @@ const rolarChat = async () => {
 
 const carregarDados = async () => {
   if (!usuario.value?.id) return;
-  const [rMed, rMsg] = await Promise.all([
+  const [rMed, rMsg, rAgr] = await Promise.all([
     api.get(`/medidas/vitima/${usuario.value.id}`),
-    api.get(`/mensagens/vitima/${usuario.value.id}`)
+    api.get(`/mensagens/vitima/${usuario.value.id}`),
+    api.get(`/agressores/vitima/${usuario.value.id}`)
   ]);
   medidas.value = rMed.data;
   mensagens.value = rMsg.data;
+  agressores.value = rAgr.data;
+  atualizarRondasNoMapa();
   rolarChat();
+};
+
+const atualizarMensagens = async () => {
+  if (!usuario.value?.id) return;
+  try {
+    const { data } = await api.get(`/mensagens/vitima/${usuario.value.id}`);
+    if (data.length !== mensagens.value.length || data.at(-1)?.id !== mensagens.value.at(-1)?.id) {
+      mensagens.value = data;
+      rolarChat();
+    }
+  } catch (error) {
+    console.error('Não foi possível atualizar o chat da assistida:', error);
+  }
 };
 
 const agora = ref(Date.now());
@@ -388,6 +469,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (timerValidade) clearInterval(timerValidade);
+  if (intervaloChatMulher) clearInterval(intervaloChatMulher);
   if (intervaloRondas) clearInterval(intervaloRondas);
   if (intervaloDemoMulher) clearInterval(intervaloDemoMulher);
   if (watcherGpsMulher !== null && navigator.geolocation) navigator.geolocation.clearWatch(watcherGpsMulher);
@@ -427,6 +509,10 @@ const acionarEmergencia = () => {
 
   const enviar = async (lat, lng) => {
     try {
+      if (usuario.value?.id) {
+        await api.patch(`/usuarios/${usuario.value.id}/localizacao`, { latitude: lat, longitude: lng })
+          .catch((erro) => console.error('Não foi possível atualizar a posição:', erro));
+      }
       await api.post('/ocorrencias', {
         titulo: 'Acionamento via Espaco da Mulher',
         descricao: descricao.value || 'Pedido de apoio emergencial da assistida.',
@@ -435,6 +521,12 @@ const acionarEmergencia = () => {
         longitude: lng,
         vitimaId: usuario.value?.id
       });
+      posicaoMulher.value = [lat, lng];
+      marcadorMulher.setLatLng(posicaoMulher.value);
+      raioProtecao.setLatLng(posicaoMulher.value);
+      mapaMulher.panTo(posicaoMulher.value, { animate: true });
+      usuario.value = { ...usuario.value, ultimaLatitude: lat, ultimaLongitude: lng };
+      localStorage.setItem('usuario', JSON.stringify(usuario.value));
       feedback.value = 'Alerta enviado! A Ronda Maria da Penha já recebeu sua localização.';
       descricao.value = '';
     } catch {
@@ -457,9 +549,17 @@ const acionarEmergencia = () => {
 
 const enviarMensagem = async () => {
   if (!texto.value.trim()) return;
-  await api.post('/mensagens', { vitimaId: usuario.value.id, conteudo: texto.value });
-  texto.value = '';
-  await carregarDados();
+  enviandoMensagem.value = true;
+  erroChat.value = '';
+  try {
+    await api.post('/mensagens', { vitimaId: usuario.value.id, conteudo: texto.value.trim() });
+    texto.value = '';
+    await atualizarMensagens();
+  } catch {
+    erroChat.value = 'Não foi possível enviar. Confira a conexão e tente novamente.';
+  } finally {
+    enviandoMensagem.value = false;
+  }
 };
 
 const sair = () => {
@@ -468,10 +568,17 @@ const sair = () => {
 };
 
 onMounted(carregarDados);
+onMounted(() => {
+  intervaloChatMulher = setInterval(atualizarMensagens, 3000);
+});
 </script>
 
 <style scoped>
   .card-mapa-mulher {
+  position: relative;
+  left: 50%;
+  width: min(calc(100vw - 32px), 1800px);
+  transform: translateX(-50%);
   background: #ffffff;
   border-radius: 14px;
   padding: 16px;
